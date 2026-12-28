@@ -77,7 +77,6 @@ struct StatusView: View {
         var buffer = [CChar](repeating: 0, count: max(1, size)); sysctlbyname("machdep.cpu.brand_string", &buffer, &size, nil, 0)
         return String(cString: buffer)
     }()
-    private func condition(_ score: Int) -> String { score >= 90 ? String(localized: "Excellent") : score >= 75 ? String(localized: "Good") : score >= 55 ? String(localized: "Fair") : String(localized: "Needs care") }
     private func batteryFooter(_ battery: SystemStatusReading.Battery) -> String {
         switch (battery.onPower, battery.charging, battery.cycles) {
         case (true, true, let cycles?): return String(localized: "Charging · \(cycles) cycles")
@@ -93,7 +92,7 @@ struct StatusView: View {
         let score = health?.score ?? 100, used = r.diskTotal - r.diskFree
         return VStack(alignment: .leading, spacing: 6) {
             Text("Mac condition").stewardFont(.body).foregroundStyle(.white.opacity(0.75))
-            Text(condition(score)).font(.system(size: 34, weight: .light)).foregroundStyle(score >= 75 ? .mint : .orange)
+            Text(health?.level ?? String(localized: "Smooth", comment: "Mac health level")).font(.system(size: 34, weight: .light)).foregroundStyle(score >= 90 ? .mint : .orange)
             Text(Self.chip).stewardFont(.caption).foregroundStyle(.secondary)
             Text(health?.issues.first?.title ?? String(localized: "Everything looks fine")).stewardFont(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 20)
@@ -104,7 +103,7 @@ struct StatusView: View {
         .background(alignment: .topTrailing) {
             // Decorative glowing ring that peeks in from the corner.
             Circle().trim(from: 0.05, to: 0.55).stroke(AngularGradient(colors: [.mint.opacity(0), .mint, .cyan, .mint.opacity(0)], center: .center), style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                .frame(width: 230, height: 230).blur(radius: 1.5).shadow(color: .mint.opacity(0.8), radius: 18).offset(x: 70, y: -70)
+                .frame(width: 230, height: 230).blur(radius: 1.5).shadow(color: .mint.opacity(0.8), radius: 18).offset(x: 110, y: -90)
         }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)).modifier(StatusGlass())
     }

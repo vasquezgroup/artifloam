@@ -16,7 +16,7 @@ A native macOS app that finds what's safe to clean, explains it, and removes not
 </p>
 
 <p align="center">
-  <img src=".github/images/artifloam-features.jpg" width="900" alt="Artifloam's main window and its features: Cleanup, My Clutter, Performance, Applications, Browsers and Space Map">
+  <img src=".github/images/artifloam-developer.jpg" width="900" alt="Artifloam's Developer page with worktrees, Xcode storage, caches, conversations, AI models and emulators, each with its size">
 </p>
 
 ## Why I built this
@@ -40,13 +40,12 @@ So I built Artifloam. It started as a small tool for my own Mac, and it's still 
 
 | Area | What it does |
 | --- | --- |
-| **Cleanup** | Caches, logs, build output, finished worktrees and the Trash |
-| **My Clutter** | Exact duplicates and large or old files, deleted permanently after review |
-| **Performance** | Memory use, choosing which idle apps to quit, login and background items |
-| **Applications** | Uninstalling apps and finding their leftovers |
-| **Browsers** | Rebuildable browser caches, kept separate from sign-ins and history |
+| **Cleanup** | App and browser caches, logs and the Trash. Sign-ins and history stay |
+| **Files** | Exact duplicates, which can share their space or be deleted after review, and large or old files |
+| **Apps** | Uninstalling apps, older versions and what removed apps left behind |
+| **Developer** | Worktrees, build caches, Xcode storage, Claude Code and Codex conversations, AI models and Android emulators |
 | **Space Map** | A visual map of what's using your disk |
-| **System Check** | A plain-language look at your Mac's security settings |
+| **Mac health** | One score, memory use, which idle apps to quit, startup items, and a plain-language look at your Mac's security settings |
 | **iPhone** | Connect an iPhone by cable to see every app by size, remove apps and find what WhatsApp holds per chat |
 | **Keep space free** | Optional automatic cleanup of things that rebuild themselves, off by default |
 

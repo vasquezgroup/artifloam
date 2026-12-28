@@ -1044,9 +1044,11 @@ struct MainView: View {
             } else { Image(systemName: "info.circle").foregroundStyle(muted).frame(width: 15) }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) { if m.wasLocked(finding) { Image(systemName: "lock.open.fill").font(.caption).foregroundStyle(finding.redLock ? Color.red : .orange).help(finding.redLock ? "Unlocked red: in use or may be the only copy" : "Unlocked orange: only a running process keeps it") }; Text(finding.title).stewardFont(.body, weight: .semibold).lineLimit(1) }
-                Text((finding.warnings ?? []).reduce(finding.reason) { $0.replacingOccurrences(of: " " + $1, with: "") }).stewardFont(.caption).foregroundStyle(muted).lineLimit(1)
+                let warnings = finding.warnings ?? [], color: Color = finding.worktreeLight == .red ? .red : .orange
+                let note = warnings.reduce(finding.reason) { $0.replacingOccurrences(of: $1, with: "") }.trimmingCharacters(in: .whitespaces)
+                if !note.isEmpty { Text(note).stewardFont(.caption).foregroundStyle(muted).lineLimit(1) }
                 WorktreeChips(finding: finding)
-                if finding.worktreeLight == .red { ForEach(finding.warnings ?? [], id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").stewardFont(.caption).foregroundStyle(.red).lineLimit(2) } }
+                ForEach(warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").stewardFont(.caption).foregroundStyle(color).lineLimit(3) }
             }
             Spacer(minLength: 12)
             Text(usage(finding)).stewardFont(.caption).foregroundStyle(muted).frame(width: 150, alignment: .trailing)
@@ -1461,19 +1463,24 @@ struct WorktreeChips: View {
     let finding: Finding
     var body: some View {
         if let status = finding.worktree {
-            HStack(spacing: 6) {
-                if finding.hold == .inUse { chip("Open now", "bolt.fill", .red) }
-                else if StewardModel.inUse(finding) { chip("Used today", "clock", .orange) }
-                if status.unmerged == 0 { chip("Merged", "checkmark", .mint) }
-                else { chip("Not merged · \(status.unmerged)", "arrow.triangle.branch", status.notPushed == 0 ? .secondary : .orange)
-                    if status.notPushed == 0 { chip("Pushed", "checkmark", .mint) } else { chip("Not pushed · \(status.notPushed)", "icloud.slash", .orange) } }
-                if status.uncommitted == 0 { chip("Committed", "checkmark", .mint) } else { chip("Not committed · \(status.uncommitted)", "pencil", .red) }
-                if status.onlyCopies > 0 { chip("Only copy · \(status.onlyCopies)", "doc.badge.ellipsis", .red) }
+            // Side by side, or one under the other when the window is narrow: a word never breaks in two.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { chips(status) }
+                VStack(alignment: .leading, spacing: 4) { chips(status) }
             }.help((finding.warnings ?? []).joined(separator: "\n"))
         }
     }
+    @ViewBuilder private func chips(_ status: WorktreeStatus) -> some View {
+        if finding.hold == .inUse { chip("Open now", "bolt.fill", .red) }
+        else if StewardModel.inUse(finding) { chip("Used today", "clock", .orange) }
+        if status.unmerged == 0 { chip("Merged", "checkmark", .mint) }
+        else { chip("Not merged · \(status.unmerged)", "arrow.triangle.branch", status.notPushed == 0 ? .secondary : .orange)
+            if status.notPushed == 0 { chip("Pushed", "checkmark", .mint) } else { chip("Not pushed · \(status.notPushed)", "icloud.slash", .orange) } }
+        if status.uncommitted == 0 { chip("Committed", "checkmark", .mint) } else { chip("Not committed · \(status.uncommitted)", "pencil", .red) }
+        if status.onlyCopies > 0 { chip("Only copy · \(status.onlyCopies)", "doc.badge.ellipsis", .red) }
+    }
     private func chip(_ text: LocalizedStringKey, _ icon: String, _ color: Color) -> some View {
-        Label(text, systemImage: icon).stewardFont(.caption, weight: .medium).foregroundStyle(color)
+        Label(text, systemImage: icon).stewardFont(.caption, weight: .medium).foregroundStyle(color).lineLimit(1).fixedSize()
             .padding(.horizontal, 7).padding(.vertical, 2).background(color.opacity(0.14), in: Capsule())
     }
 }
