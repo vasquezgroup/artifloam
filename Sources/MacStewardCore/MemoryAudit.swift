@@ -165,24 +165,17 @@ public struct CPULoad: Equatable, Sendable {
     }
 }
 
-/// One answer for the Performance page: is there room, and how healthy is the Mac overall.
+/// One answer for the Performance page: is there room. How healthy the Mac is overall is `MacHealth`, one score for every page.
 public struct MemoryVerdict: Equatable, Sendable {
     public enum State: Sendable { case fine, busy, tight }
     public let state: State
-    /// 0–100. Pressure weighs most, then a processor that stays overloaded, then swap, then how much launches at login.
-    public let score: Int
     /// Set while the load stays well above the core count, with the busiest processes.
     public var cpuOverloaded = false
     public var busiest = [String]()
-    public static func evaluate(pressure: MemoryPressure, swap: UInt64?, total: UInt64, loginItems: Int?, load: CPULoad? = nil) -> MemoryVerdict {
+    public static func evaluate(pressure: MemoryPressure, swap: UInt64?, total: UInt64, load: CPULoad? = nil) -> MemoryVerdict {
         let swapRatio = Double(swap ?? 0) / Double(max(1, total)), cpu = load?.ratio ?? 0, overloaded = load?.overloaded ?? false
-        var score = 100
-        switch pressure { case .warning: score -= 30; case .critical: score -= 55; default: break }
-        score -= cpu >= 4 ? 35 : cpu >= 2 ? 25 : overloaded ? 15 : 0
-        score -= swapRatio > 0.5 ? 20 : swapRatio > 0.25 ? 10 : 0
-        score -= (loginItems ?? 0) > 10 ? 10 : (loginItems ?? 0) > 5 ? 5 : 0
         let state: State = pressure == .warning || pressure == .critical || cpu >= 4 ? .tight : swapRatio > 0.25 || overloaded ? .busy : .fine
-        return MemoryVerdict(state: state, score: max(0, min(100, score)), cpuOverloaded: overloaded, busiest: overloaded ? load?.busiest ?? [] : [])
+        return MemoryVerdict(state: state, cpuOverloaded: overloaded, busiest: overloaded ? load?.busiest ?? [] : [])
     }
     /// Swap only empties on a restart; quitting apps barely shrinks it. Suggested once it holds a quarter of RAM after 3+ days on.
     public static func suggestsRestart(swap: UInt64?, total: UInt64, uptime: TimeInterval) -> Bool {

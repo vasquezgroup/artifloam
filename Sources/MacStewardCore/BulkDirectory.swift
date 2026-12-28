@@ -12,6 +12,8 @@ struct BulkEntry {
     let flags: UInt32
     let allocated: UInt64
     let logical: UInt64
+    /// The blocks nothing else shares, so what deleting the file frees. Read only when asked for; nil when unknown.
+    var freeable: UInt64? = nil
     var isDirectory: Bool { type == VDIR.rawValue }
     var isSymlink: Bool { type == VLNK.rawValue }
     var isRegular: Bool { type == VREG.rawValue }
@@ -22,18 +24,20 @@ struct BulkEntry {
 
 /// Lists the directory open at `fd`. `complete` is false when reading stopped part-way; the entries read so far are returned.
 /// Entries the filesystem could not describe fully are completed with `fstatat`, or left out when even that fails.
-func bulkEntries(_ fd: Int32) -> (entries: [BulkEntry], complete: Bool) {
+func bulkEntries(_ fd: Int32, freeable: Bool = false) -> (entries: [BulkEntry], complete: Bool) {
     var request = attrlist()
     request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
     request.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS) | attrgroup_t(ATTR_CMN_ERROR) | attrgroup_t(ATTR_CMN_NAME) | attrgroup_t(ATTR_CMN_DEVID)
         | attrgroup_t(ATTR_CMN_OBJTYPE) | attrgroup_t(ATTR_CMN_FLAGS) | attrgroup_t(ATTR_CMN_FILEID)
     request.fileattr = attrgroup_t(ATTR_FILE_ALLOCSIZE) | attrgroup_t(ATTR_FILE_DATALENGTH)
+    if freeable { request.forkattr = attrgroup_t(ATTR_CMNEXT_PRIVATESIZE) }
+    let options = freeable ? UInt64(FSOPT_ATTR_CMN_EXTENDED) : 0
     let size = 64 * 1024
     let buffer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
     defer { buffer.deallocate() }
     var entries = [BulkEntry]()
     while true {
-        let count = getattrlistbulk(fd, &request, buffer, size, 0)
+        let count = getattrlistbulk(fd, &request, buffer, size, options)
         if count == 0 { return (entries, true) }
         if count < 0 { return (entries, false) }
         var entry = buffer
@@ -57,6 +61,8 @@ func bulkEntries(_ fd: Int32) -> (entries: [BulkEntry], complete: Bool) {
             if has(ATTR_CMN_FILEID) { fileID = field.loadUnaligned(as: UInt64.self); field += 8 }
             if hasFile(ATTR_FILE_ALLOCSIZE) { allocated = UInt64(max(0, field.loadUnaligned(as: off_t.self))); field += 8 }
             if hasFile(ATTR_FILE_DATALENGTH) { logical = UInt64(max(0, field.loadUnaligned(as: off_t.self))); field += 8 }
+            // Extended attributes come last.
+            let own = returned.forkattr & attrgroup_t(ATTR_CMNEXT_PRIVATESIZE) != 0 ? UInt64(max(0, field.loadUnaligned(as: off_t.self))) : nil
             let regular = type == VREG.rawValue
             if failed || device == nil || type == nil || type == VNON.rawValue || flags == nil || fileID == nil || (regular && (allocated == nil || logical == nil)) {
                 // The filesystem left something out: ask for this one entry the classic way.
@@ -68,7 +74,7 @@ func bulkEntries(_ fd: Int32) -> (entries: [BulkEntry], complete: Bool) {
                                          allocated: UInt64(max(0, info.st_blocks)) * 512, logical: UInt64(max(0, info.st_size))))
                 continue
             }
-            entries.append(BulkEntry(name: name, type: type!, device: device!, fileID: fileID!, flags: flags!, allocated: allocated ?? 0, logical: logical ?? 0))
+            entries.append(BulkEntry(name: name, type: type!, device: device!, fileID: fileID!, flags: flags!, allocated: allocated ?? 0, logical: logical ?? 0, freeable: own))
         }
     }
 }

@@ -19,6 +19,7 @@ struct StageCopy: Equatable {
     static var emptyTrash: StageCopy { StageCopy(working: String(localized: "Emptying the Trash…"), done: String(localized: "Trash emptied"), amount: String(localized: "freed", comment: "Under a byte counter: how much space was freed"), note: nil) }
     static var browsers: StageCopy { StageCopy(working: String(localized: "Cleaning browser data…"), done: String(localized: "Browser data cleaned"), amount: String(localized: "freed", comment: "Under a byte counter: how much space was freed"), note: String(localized: "Browsers rebuild caches as you browse.")) }
     static var quitApps: StageCopy { StageCopy(working: String(localized: "Quitting idle apps…"), done: String(localized: "Idle apps quit"), amount: String(localized: "memory freed", comment: "Under a byte counter: memory freed by quitting apps"), note: nil, unit: .apps) }
+    static var share: StageCopy { StageCopy(working: String(localized: "Sharing the space of identical files…"), done: String(localized: "Space shared"), amount: String(localized: "freed", comment: "Under a byte counter: how much space was freed"), note: String(localized: "Every file is still in its place.")) }
     static var worktrees: StageCopy { StageCopy(working: String(localized: "Deleting finished worktrees…"), done: String(localized: "Worktrees deleted"), amount: String(localized: "freed", comment: "Under a byte counter: how much space was freed"), note: String(localized: "Restore a branch with git branch <name> <commit>.")) }
 }
 
@@ -90,12 +91,12 @@ extension StewardModel {
         }
     }
     /// Deletes reviewed items for good on the stage.
-    func startRemoval(_ candidates: [TrashCandidate], allowApplications: Bool, allowLeftovers: Bool, duplicateGroups: [DuplicateGroup] = [], completed: @escaping ([TrashOutcome]) -> Void) {
+    func startRemoval(_ candidates: [TrashCandidate], allowApplications: Bool, allowLeftovers: Bool, duplicateGroups: [DuplicateGroup] = [], developer: DeveloperInventory? = nil, completed: @escaping ([TrashOutcome]) -> Void) {
         guard !candidates.isEmpty else { return }
         let box = OutcomeBox()
         runStage(.trash, total: candidates.count, first: candidates[0].url.lastPathComponent, work: { report, stop in
             let moved = OSAllocatedUnfairLock(initialState: UInt64(0))
-            let results = ReviewedTrash.move(candidates, allowApplications: allowApplications, allowLeftovers: allowLeftovers, duplicateGroups: duplicateGroups,
+            let results = ReviewedTrash.move(candidates, allowApplications: allowApplications, allowLeftovers: allowLeftovers, duplicateGroups: duplicateGroups, developer: developer,
                                              progress: { done, bytes, current in moved.withLock { $0 = bytes }; report(done, bytes, current) }, shouldStop: { stop.isSet })
             box.set(results)
             return StageOutcome(completed: results.count, bytes: moved.withLock { $0 }, failures: results.compactMap { outcome in outcome.error.map { String(localized: "\(URL(fileURLWithPath: outcome.path).lastPathComponent) · \($0)") } })

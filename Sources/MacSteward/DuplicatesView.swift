@@ -21,7 +21,9 @@ struct DuplicatesView: View {
     private let muted = Color.white.opacity(0.62)
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if m.duplicates.isEmpty {
+            if m.duplicateSearching {
+                StewardProgressBar(title: String(localized: "Comparing files across your home folder…")).frame(maxWidth: 360)
+            } else if m.duplicates.isEmpty {
                 HStack(spacing: 12) {
                     Button(m.duplicateChecked ? "Scan again" : "Find duplicates") { m.scanDuplicates() }
                         .buttonStyle(CleanupGlassButtonStyle(compact: true)).disabled(m.busy)
@@ -48,7 +50,7 @@ struct DuplicatesView: View {
 
     private var overview: some View {
         let copies = m.duplicates.reduce(0) { $0 + $1.extraCount }
-        let bytes = m.duplicates.reduce(0) { $0 + $1.potentialBytes }
+        let bytes = m.duplicates.reduce(0) { $0 + $1.potentialBytes }, shareable = m.duplicates.reduce(0) { $0 + $1.shareableBytes }
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 stat("Groups", "\(m.duplicates.count)")
@@ -56,9 +58,13 @@ struct DuplicatesView: View {
                 stat("Space to free", formattedBytes(bytes), tint: .mint)
             }
             HStack(spacing: 10) {
+                Button { m.shareDuplicates(m.duplicates) } label: {
+                    Label("Keep all files · free \(formattedBytes(shareable))", systemImage: "square.on.square.dashed")
+                }.buttonStyle(CleanupGlassButtonStyle()).disabled(m.busy || shareable == 0)
+                    .help("Every file stays in its place. Identical files use the same space until you change one of them.")
                 Button { trash(DuplicateGroup.trashable(m.extraCopies(m.duplicates), in: m.duplicates)) } label: {
                     Label("Delete all extra copies · \(formattedBytes(bytes))", systemImage: "trash")
-                }.buttonStyle(CleanupGlassButtonStyle()).disabled(m.busy)
+                }.buttonStyle(CleanupGlassButtonStyle(secondary: true)).disabled(m.busy || copies == 0)
                     .help("Keeps the oldest copy in every group and reviews the rest before they're deleted.")
                 Spacer()
                 Button("Scan again") { m.scanDuplicates() }.buttonStyle(.plain).foregroundStyle(muted).disabled(m.busy)
@@ -121,6 +127,9 @@ struct DuplicatesView: View {
                         Text(group.extraCount > 0 ? String(localized: "\(formattedBytes(group.potentialBytes)) extra") : String(localized: "Your choice")).stewardFont(.callout, weight: .semibold).foregroundStyle(.mint).monospacedDigit()
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
+                Button("Keep all files") { m.shareDuplicates([group]) }
+                    .buttonStyle(CleanupGlassButtonStyle(compact: true, secondary: true)).disabled(m.busy || group.shareableBytes == 0)
+                    .help("Every file stays in its place. Identical files use the same space until you change one of them.")
                 Button("Keep 1, delete \(group.extraCount)") { trash(DuplicateGroup.trashable(m.extraCopies([group]), in: [group])) }
                     .buttonStyle(CleanupGlassButtonStyle(compact: true, secondary: true)).disabled(m.busy || group.extraCount == 0)
                     .help("Keeps the oldest copy and reviews the others before they're deleted.")

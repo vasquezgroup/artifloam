@@ -99,6 +99,34 @@ public enum BroadCaches {
             return versions.filter { $0 != newest }
         }
     }
+    // MARK: Conda packages
+
+    public static let condaRule = "conda-packages"
+    static func condaPackageFolders(home: URL) -> [URL] {
+        (["anaconda3", "miniconda3", "miniforge3"].map { home.appendingPathComponent($0) } + ["/opt/anaconda3", "/opt/miniconda3", "/opt/homebrew/anaconda3", "/opt/homebrew/Caskroom/miniconda/base", "/opt/homebrew/Caskroom/miniforge/base"].map { URL(fileURLWithPath: $0) })
+            .map { $0.appendingPathComponent("pkgs", isDirectory: true) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+    /// What `conda clean` removes: downloaded archives, and packages no environment links to. An environment uses a
+    /// package by hard links, so one file with a second name means the whole package is in use.
+    static func unusedCondaBytes(_ packages: URL) -> UInt64 {
+        children(packages).reduce(UInt64(0)) { total, item in
+            var info = stat()
+            guard lstat(item.path, &info) == 0 else { return total }
+            if info.st_mode & S_IFMT == S_IFREG { return item.lastPathComponent.hasSuffix(".conda") || item.lastPathComponent.hasSuffix(".tar.bz2") ? total + (SharedSpace.freeableBytes(file: item.path) ?? 0) : total }
+            guard info.st_mode & S_IFMT == S_IFDIR, item.lastPathComponent != "cache", let files = FileManager.default.enumerator(atPath: item.path) else { return total }
+            for case let relative as String in files {
+                var file = stat()
+                if lstat(item.path + "/" + relative, &file) == 0, file.st_mode & S_IFMT == S_IFREG, file.st_nlink > 1 { return total }
+            }
+            return total + SharedSpace.freeableBytes(item)
+        }
+    }
+    /// Runs in Terminal, like Homebrew's: conda shows what goes and asks before it removes anything.
+    public static func condaCleanupScript(packages: String, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String? {
+        guard condaPackageFolders(home: home).contains(where: { $0.path == packages }) else { return nil }
+        func quoted(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        return "#!/bin/zsh\necho \(quoted(String(localized: "Artifloam asked conda to remove unused packages:")))\n\(quoted((packages as NSString).deletingLastPathComponent + "/bin/conda")) clean --packages --tarballs\n"
+    }
     /// A Terminal script for a known Cellar only; the path comes from a finding, so nothing else can end up in the script.
     public static func brewCleanupScript(cellar: String) -> String? {
         guard cellars.contains(cellar) else { return nil }

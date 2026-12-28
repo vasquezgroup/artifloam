@@ -62,6 +62,8 @@ struct CleanConfirmSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Red items were unlocked one by one; deleting them also needs the word typed here.
     @State private var typed = ""
+    @State private var savesLooseFiles = true
+    @EnvironmentObject private var m: StewardModel
     private var risky: [Finding] { findings.filter(\.dangerous) }
     private static let word = String(localized: "delete", comment: "Word the person types to confirm deleting red-locked items")
     private var confirmed: Bool { risky.isEmpty && redWorktrees.isEmpty || typed.trimmingCharacters(in: .whitespaces).localizedCaseInsensitiveCompare(Self.word) == .orderedSame }
@@ -156,8 +158,14 @@ struct CleanConfirmSheet: View {
             if !risky.isEmpty || !redWorktrees.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     if !redWorktrees.isEmpty {
-                        Label("Red worktrees · \(formattedBytes(redWorktrees.reduce(0) { $0 + $1.bytes })). Files that were never committed and files Git can't restore are deleted for good.", systemImage: "lock.open.fill")
+                        Label("Red worktrees · \(formattedBytes(redWorktrees.reduce(0) { $0 + $1.bytes })). Git can't bring back what exists only there.", systemImage: "lock.open.fill")
                             .stewardFont(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                        Toggle(isOn: $savesLooseFiles) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Save files first").stewardFont(.callout, weight: .medium)
+                                Text("Copies files that were never committed to “Artifloam Saved Files” in your home folder. Commits that were never pushed aren't included.").stewardFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }.toggleStyle(.stewardCheckbox)
                     }
                     if !risky.isEmpty { Label("Red items · \(formattedBytes(risky.reduce(0) { $0 + $1.bytes })). They're in use or may be the only copy. Running simulators are shut down first; apps using the others lose these files.", systemImage: "lock.open.fill")
                         .stewardFont(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
@@ -168,7 +176,7 @@ struct CleanConfirmSheet: View {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                     .buttonStyle(CleanupGlassButtonStyle(secondary: true))
                 Spacer()
-                Button { dismiss(); confirm(keptIDs) } label: { Label(extras.isEmpty ? String(localized: "Delete \(findings.count - leftOut.count) items · \(formattedBytes(total))") : total > 0 ? String(localized: "Delete · \(formattedBytes(total))") : String(localized: "Delete", comment: "Button: confirm deleting the selected items"), systemImage: "trash.fill").stewardFont(.body, weight: .semibold) }
+                Button { m.saveLooseFiles = savesLooseFiles; dismiss(); confirm(keptIDs) } label: { Label(extras.isEmpty ? String(localized: "Delete \(findings.count - leftOut.count) items · \(formattedBytes(total))") : total > 0 ? String(localized: "Delete · \(formattedBytes(total))") : String(localized: "Delete", comment: "Button: confirm deleting the selected items"), systemImage: "trash.fill").stewardFont(.body, weight: .semibold) }
                     .buttonStyle(DestructiveCapsuleStyle()).disabled(!confirmed || extras.isEmpty && !findings.isEmpty && leftOut.count == findings.count)
             }
         }.padding(26).frame(width: 520).preferredColorScheme(.dark)

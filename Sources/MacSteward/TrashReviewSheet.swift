@@ -12,6 +12,10 @@ struct TrashReviewSheet: View {
     var allowApplications = false
     var allowLeftovers = false
     var duplicateGroups: [DuplicateGroup] = []
+    /// Set for conversations, AI models and emulators: only their exact shapes can go.
+    var developer: DeveloperInventory? = nil
+    /// What the person should know before these go.
+    var warning: String? = nil
     let completed: ([TrashOutcome]) -> Void
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var m: StewardModel
@@ -27,6 +31,7 @@ struct TrashReviewSheet: View {
             Label(outcomes == nil ? "Review before deleting" : "Results", systemImage: "trash").stewardFont(.title2, weight: .semibold)
             Text("Deletes them permanently. They can't be put back, so check the list first.").stewardFont(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if outcomes == nil { DeletionNote() }
+            if let warning { Label(warning, systemImage: "exclamationmark.triangle").stewardFont(.body).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
             if cloudWarning { Label("Deleting cloud-backed files can also remove them from the cloud and your other devices. This does not mean ‘remove local download’.", systemImage: "icloud").stewardFont(.body).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
             if candidates.contains(where: \.isDirectory) { Text("Selected folders include everything inside them, including files not shown in a partial map.").stewardFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             if allowApplications { Text("Only the application bundle is deleted. Documents, subscriptions and support data are kept. Running apps must be quit by you first.").stewardFont(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
@@ -55,8 +60,8 @@ struct TrashReviewSheet: View {
         }.padding(26).frame(width: 550).interactiveDismissDisabled(busy)
         // The safety review reads every item from disk, so it runs off the main thread; the sheet opens at once.
         .task {
-            let urls = urls, applications = allowApplications, leftovers = allowLeftovers
-            let reviewed = await Task.detached(priority: .userInitiated) { Result { try ReviewedTrash.review(urls, allowApplications: applications, allowLeftovers: leftovers) } }.value
+            let urls = urls, applications = allowApplications, leftovers = allowLeftovers, developer = developer
+            let reviewed = await Task.detached(priority: .userInitiated) { Result { try ReviewedTrash.review(urls, allowApplications: applications, allowLeftovers: leftovers, developer: developer) } }.value
             switch reviewed {
             case .success(let items): candidates = items
             case .failure(let failure): error = failure.localizedDescription
@@ -70,7 +75,7 @@ struct TrashReviewSheet: View {
             error = String(localized: "A selected item contains a running app. Quit it yourself, then open a fresh review."); return
         }
         // The move itself runs on the removal stage over the page, with live progress, Stop and a result.
-        m.startRemoval(candidates, allowApplications: allowApplications, allowLeftovers: allowLeftovers, duplicateGroups: duplicateGroups, completed: completed)
+        m.startRemoval(candidates, allowApplications: allowApplications, allowLeftovers: allowLeftovers, duplicateGroups: duplicateGroups, developer: developer, completed: completed)
         dismiss()
     }
 }

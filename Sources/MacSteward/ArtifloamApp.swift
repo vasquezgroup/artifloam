@@ -209,7 +209,7 @@ final class StewardApplicationDelegate: NSObject, NSApplicationDelegate, NSPopov
         let content = NSHostingController(rootView: DashboardDetailView(kind: kind, dashboard: dashboard, memory: model.memory, health: model.health, openWindow: { [weak self] section in
             self?.memoryDetailsPopover.performClose(nil)
             self?.memoryPopover.performClose(nil)
-            self?.model.section = section; self?.showWindow()
+            self?.model.show(section); self?.showWindow()
         }).preferredColorScheme(.dark).environment(\.layoutDirection, appLayoutDirection))
         // Closed by the dashboard (same card again, or the dashboard itself closing), never by its own
         // outside-click rule: that would close it on the very click that should switch cards.
@@ -231,7 +231,7 @@ final class StewardApplicationDelegate: NSObject, NSApplicationDelegate, NSPopov
         else if let button = memoryStatusItem?.button {
             memoryPopover.contentViewController = NSHostingController(rootView:
                 MacDashboardView(monitor: dashboard, memory: model.memory, health: model.health, openWindow: { [weak self] section in
-                    self?.memoryPopover.performClose(nil); self?.model.section = section; self?.showWindow()
+                    self?.memoryPopover.performClose(nil); self?.model.show(section); self?.showWindow()
                 }, openDetail: { [weak self] kind in self?.showDetails(kind) }).environment(\.layoutDirection, appLayoutDirection)
             )
             if sender is NSStatusBarButton {

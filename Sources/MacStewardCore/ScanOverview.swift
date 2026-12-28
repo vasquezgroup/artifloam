@@ -34,7 +34,7 @@ public struct ScanOverview: Sendable {
                 protectedCount: items.filter { $0.safety == .protected }.count)
             let choosable = items.filter { $0.safety != .automatic && $0.userCleanable }
             summary.choosableBytes = choosable.reduce(0) { $0 + $1.bytes }; summary.choosableCount = choosable.count
-            summary.foundBytes = items.filter { $0.userCleanable || ($0.group == .worktrees && $0.safety == .review) }.reduce(0) { $0 + $1.bytes }
+            summary.foundBytes = items.filter(\.freeable).reduce(0) { $0 + $1.bytes }
             return summary
         }
     }

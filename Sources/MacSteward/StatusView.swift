@@ -30,12 +30,15 @@ final class StatusState: ObservableObject {
 struct StatusView: View {
     @ObservedObject var state: StatusState
     @ObservedObject var memory: MemoryMonitor
+    /// The one health score, the same as on Overview and in the menu bar.
+    let health: MacHealth?
+    @Environment(\.stewardInModule) private var inModule
     @State private var sortByCPU = false
     private let columns = [GridItem(.adaptive(minimum: 230), spacing: 14)]
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Status").stewardFont(.title, weight: .semibold)
+                if !inModule { Text("Status").stewardFont(.title, weight: .semibold) }
                 Text("Live readings from macOS, refreshed every 2 seconds while this page is open.").stewardFont(.body).foregroundStyle(.secondary)
             }
             if let r = state.reading {
@@ -87,12 +90,12 @@ struct StatusView: View {
     }
     /// The hero: condition word, chip, a glowing ring like the reference, and the startup disk bar.
     private func conditionCard(_ r: SystemStatusReading) -> some View {
-        let score = health(r), used = r.diskTotal - r.diskFree
+        let score = health?.score ?? 100, used = r.diskTotal - r.diskFree
         return VStack(alignment: .leading, spacing: 6) {
             Text("Mac condition").stewardFont(.body).foregroundStyle(.white.opacity(0.75))
             Text(condition(score)).font(.system(size: 34, weight: .light)).foregroundStyle(score >= 75 ? .mint : .orange)
             Text(Self.chip).stewardFont(.caption).foregroundStyle(.secondary)
-            Text(healthNote(r)).stewardFont(.caption).foregroundStyle(.secondary)
+            Text(health?.issues.first?.title ?? String(localized: "Everything looks fine")).stewardFont(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 20)
             HStack { Text("Macintosh HD").stewardFont(.body, weight: .semibold); Spacer(); Text("\(formattedBytes(used)) of \(formattedBytes(r.diskTotal)) used").stewardFont(.caption).foregroundStyle(.secondary) }
             ProgressView(value: Double(used), total: Double(max(1, r.diskTotal))).tint(.white.opacity(0.85))
@@ -163,28 +166,6 @@ struct StatusView: View {
                 RoundedRectangle(cornerRadius: 1.5).fill(Color.mint.opacity(0.75)).frame(height: Swift.max(2, 26 * value / Swift.max(1, max)))
             }
         }.frame(height: 26, alignment: .bottom)
-    }
-    /// A plain score: points off for memory pressure, a full disk, heat and a worn battery.
-    private func health(_ r: SystemStatusReading) -> Int {
-        var score = 100
-        if let pressure = memory.reading?.pressure { score -= pressure == .critical ? 30 : pressure == .warning ? 15 : 0 }
-        let free = Double(r.diskFree) / Double(max(1, r.diskTotal))
-        score -= free < 0.05 ? 30 : free < 0.15 ? 15 : 0
-        score -= ["Hot": 15, "Critical": 30][r.thermal] ?? 0
-        if let health = r.battery?.health, health < 80 { score -= 10 }
-        return max(0, score)
-    }
-    private func healthNote(_ r: SystemStatusReading) -> String {
-        let free = Double(r.diskFree) / Double(max(1, r.diskTotal))
-        if free < 0.15 { return String(localized: "Low disk space · \(formattedBytes(r.diskFree)) free") }
-        if let pressure = memory.reading?.pressure, pressure != .normal {
-            switch pressure {
-            case .warning: return String(localized: "Memory pressure elevated")
-            case .critical: return String(localized: "Memory pressure high")
-            default: return String(localized: "Memory pressure unavailable")
-            }
-        }
-        return String(localized: "Everything looks fine")
     }
     private func uptime(_ seconds: TimeInterval) -> String {
         let days = Int(seconds) / 86400, hours = Int(seconds) % 86400 / 3600

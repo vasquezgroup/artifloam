@@ -7,17 +7,28 @@ public struct DuplicateGroup: Identifiable, Codable, Sendable {
     public let size: UInt64
     /// Copies inside a Git checkout. Untracked, but a project may still need them, so only a person ticks these.
     public var projectFiles: [String] = []
-    public var extraCount: Int {
-        let outside = files.filter { !projectFiles.contains($0) }.count
-        return projectFiles.isEmpty ? max(0, files.count - 1) : outside
-    }
+    /// Copies that already share their blocks with another file: deleting one frees (almost) nothing.
+    public var sharedFiles: [String] = []
+    /// Every copy already shares its space, so there is nothing to gain here.
+    public var alreadyShared: Bool { shareableBytes == 0 }
+    public var extraCount: Int { gainful(files.filter { !projectFiles.contains($0) }, keepingOne: projectFiles.isEmpty) }
+    /// What removing the extra copies frees at least. A copy that shares its blocks counts as nothing.
     public var potentialBytes: UInt64 { size * UInt64(extraCount) }
-    public init(id: String, files: [String], size: UInt64, projectFiles: [String] = []) { self.id = id; self.files = files; self.size = size; self.projectFiles = projectFiles }
+    /// What sharing the blocks of every copy frees. Projects count too: every file stays where it is.
+    public var shareableBytes: UInt64 { size * UInt64(gainful(files, keepingOne: true)) }
+    private func gainful(_ paths: [String], keepingOne: Bool) -> Int {
+        let own = paths.filter { !sharedFiles.contains($0) }.count
+        // With a shared copy in the group, the shared blocks stay as the kept copy, so every separate one is extra.
+        return keepingOne && own == paths.count ? max(0, own - 1) : own
+    }
+    public init(id: String, files: [String], size: UInt64, projectFiles: [String] = [], sharedFiles: [String] = []) { self.id = id; self.files = files; self.size = size; self.projectFiles = projectFiles; self.sharedFiles = sharedFiles }
     /// The copy each group keeps: the oldest by creation date. Reads each file's date once; call it off the main thread.
     public static func oldestCopies(_ groups: [DuplicateGroup]) -> [String: String] {
         Dictionary(uniqueKeysWithValues: groups.map { group in
             // A project keeps its copy; a spare outside it is what goes.
-            let dated = (group.projectFiles.isEmpty ? group.files : group.projectFiles).map { ($0, (try? URL(fileURLWithPath: $0).resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantFuture) }
+            // With shared copies in the group, one of those stays, so every ticked copy frees its full size.
+            let shared = group.files.filter { group.sharedFiles.contains($0) }
+            let dated = (!group.projectFiles.isEmpty ? group.projectFiles : shared.isEmpty ? group.files : shared).map { ($0, (try? URL(fileURLWithPath: $0).resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantFuture) }
             return (group.id, dated.min { $0.1 < $1.1 }?.0 ?? group.files[0])
         })
     }
@@ -25,7 +36,8 @@ public struct DuplicateGroup: Identifiable, Codable, Sendable {
     public static func extras(_ groups: [DuplicateGroup], keeping kept: [String: String]) -> Set<String> {
         Set(groups.flatMap { group in
             let keep = kept[group.id].flatMap { group.files.contains($0) ? $0 : nil } ?? group.files[0]
-            return group.files.filter { $0 != keep && !group.projectFiles.contains($0) }
+            // A copy that already shares its space is never ticked: deleting it loses a file and frees nothing.
+            return group.files.filter { $0 != keep && !group.projectFiles.contains($0) && !group.sharedFiles.contains($0) }
         })
     }
     /// The chosen paths, minus one copy per group if a group would otherwise lose every copy.
@@ -157,9 +169,14 @@ public enum DuplicateFinder {
                 guard seen.insert("\(found.device):\(found.inode)").inserted else { continue }
                 hashes[found.hash, default: []].append(file.path)
             }
-            for (hash, paths) in hashes where paths.count > 1 { results.append(DuplicateGroup(id: hash, files: paths.sorted(), size: UInt64(size), projectFiles: paths.filter(inProject.contains).sorted())) }
+            for (hash, paths) in hashes where paths.count > 1 {
+                // Less than half of it is its own: treat it as shared.
+                let shared = paths.filter { (SharedSpace.freeableBytes(file: $0) ?? UInt64(size)) < UInt64(size) / 2 }
+                results.append(DuplicateGroup(id: hash, files: paths.sorted(), size: UInt64(size), projectFiles: paths.filter(inProject.contains).sorted(), sharedFiles: shared.sorted()))
+            }
         }
-        return results.sorted { $0.potentialBytes > $1.potentialBytes }
+        // Copies that all share their blocks have nothing to free: listing them would only cost a decision.
+        return results.filter { !$0.alreadyShared }.sorted { $0.potentialBytes > $1.potentialBytes }
     }
     /// The scan may be old by now. Keeps only paths that still match their group, while a separate copy of the same
     /// content still exists outside the chosen paths, so "one copy always stays" holds at the moment of removal.

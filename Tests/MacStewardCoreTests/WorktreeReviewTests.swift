@@ -57,6 +57,42 @@ final class WorktreeReviewTests: XCTestCase {
         XCTAssertThrowsError(try WorktreeReview.validate(before, configuration: config, activity: ActivitySnapshot()), "a secret added after the review must not be deleted unseen")
     }
 
+    func testLooseFilesAreSavedBeforeDeletion() throws {
+        let (root, tree, config) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["edited.txt", "removed.txt"] { try commit(tree, name) }
+        try Data(".env\n".utf8).write(to: tree.appendingPathComponent(".gitignore"))
+        try Data("changed".utf8).write(to: tree.appendingPathComponent("edited.txt"))
+        try FileManager.default.removeItem(at: tree.appendingPathComponent("removed.txt"))
+        try FileManager.default.createDirectory(at: tree.appendingPathComponent("notes ü"), withIntermediateDirectories: true)
+        try Data("draft".utf8).write(to: tree.appendingPathComponent("notes ü/draft.txt"))
+        try Data("SECRET=1".utf8).write(to: tree.appendingPathComponent("notes ü/.env"))
+        let saved = root.appendingPathComponent("saved")
+        let removal = try WorktreeReview.delete(finding(tree, config), configuration: config, activity: ActivitySnapshot(), savingTo: saved, remove: realRemove)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tree.path))
+        let folder = try XCTUnwrap(removal.saved)
+        for (name, text) in ["edited.txt": "changed", "notes ü/draft.txt": "draft", "notes ü/.env": "SECRET=1"] { XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8), text) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("removed.txt").path))
+        XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: saved.path)[.posixPermissions] as? NSNumber)?.intValue, 0o700, "secrets can be in here")
+    }
+    func testAWorktreeStaysWhenItsFilesCannotBeSaved() throws {
+        let (root, tree, config) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        try Data("draft".utf8).write(to: tree.appendingPathComponent("draft.txt"))
+        let blocked = root.appendingPathComponent("a-file"); try Data().write(to: blocked)
+        XCTAssertThrowsError(try WorktreeReview.delete(finding(tree, config), configuration: config, activity: ActivitySnapshot(), savingTo: blocked, remove: realRemove))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tree.appendingPathComponent("draft.txt").path))
+        XCTAssertThrowsError(try WorktreeReview.save(["../outside.txt"], of: tree, in: root.appendingPathComponent("saved")))
+    }
+    func testALinkFromAnotherCheckoutWarns() throws {
+        let (root, tree, config) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        XCTAssertEqual(WorktreeReview.assess(tree.path, configuration: config, activity: ActivitySnapshot()).linkedFrom, [])
+        try FileManager.default.createDirectory(at: tree.appendingPathComponent(".venv"), withIntermediateDirectories: true)
+        let link = config.projectRoots[0].appendingPathComponent(".venv")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: tree.appendingPathComponent(".venv"))
+        let verdict = WorktreeReview.assess(tree.path, configuration: config, activity: ActivitySnapshot())
+        XCTAssertEqual(verdict.linkedFrom, [link.path])
+        XCTAssertTrue(verdict.warnings.contains { $0.contains(".venv") })
+    }
+
     func testMergedCheckoutIsDeletedWithItsRegistrationAndBranch() throws {
         let (root, tree, config) = try fixture(parent: "sessions"); defer { try? FileManager.default.removeItem(at: root) }
         let primary = config.projectRoots[0]

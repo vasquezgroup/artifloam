@@ -110,7 +110,7 @@ public struct SafetyPolicy {
             safe = configuration.includeDeveloperCaches && p.deletingLastPathComponent().path == home.appendingPathComponent("Library/Developer/Xcode/DerivedData/ModuleCache.noindex").path && (try? p.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true && (10...64).contains(p.lastPathComponent.count) && p.lastPathComponent.contains(where: \.isNumber) && p.lastPathComponent.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
         case "homebrew-cache": safe = configuration.includeDeveloperCaches && relative == "Library/Caches/Homebrew"
         case "npm-cache": safe = configuration.includeDeveloperCaches && relative == ".npm/_cacache"
-        case "package-store-cache": safe = configuration.includeDeveloperCaches && DeveloperJunk.packageStores.contains { $0.path == relative }
+        case "package-store-cache": safe = configuration.includeDeveloperCaches && (DeveloperJunk.packageStores.contains { $0.path == relative } || DeveloperJunk.nxWorkspaceCaches(home: home).contains { $0.standardizedFileURL.path == p.path })
         case "old-user-log": safe = DeveloperJunk.validLog(relative: relative) && (relative.hasPrefix("Library/Logs/CoreSimulator/") || configuration.includeAdditionalLogs)
         case "app-cache": safe = p.deletingLastPathComponent().path == home.appendingPathComponent("Library/Caches").path && BroadCaches.allowedAppCache(p.lastPathComponent)
         case "xdg-cache": safe = p.deletingLastPathComponent().path == home.appendingPathComponent(".cache").path && BroadCaches.xdgCandidates(home: home).contains { $0.standardizedFileURL.path == p.path }

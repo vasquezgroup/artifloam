@@ -51,6 +51,8 @@ public struct MacHealthInput: Sendable {
     public var swap: UInt64?
     public var ram: UInt64 = 0
     public var busyApp: BusyApp?
+    /// Work waiting for the processor, over one and five minutes.
+    public var load: CPULoad?
     public var thermal = "Normal"
     public var batteryHealth: Int?, batteryPercent: Int?
     public var onBattery = false
@@ -81,7 +83,10 @@ public struct MacHealth: Equatable, Sendable {
         } else if let swap = input.swap, input.ram > 0, swap > input.ram / 2 {
             issues.append(MacIssue(kind: .memory, title: String(localized: "Swap uses \(formattedBytes(swap)) of disk"), flag: String(localized: "Swap \(formattedBytes(swap))"), fix: .quitIdleApps, points: 5))
         }
-        if let app = input.busyApp, app.percent >= 80, app.seconds >= sustained {
+        if let load = input.load, load.overloaded {
+            // One busy app can't cause this alone, so it's named only when nothing else says more.
+            issues.append(MacIssue(kind: .cpu, title: String(localized: "Your Mac is overloaded"), flag: load.busiest.isEmpty ? String(localized: "Overloaded") : ListFormatter.localizedString(byJoining: load.busiest), fix: .none, points: load.ratio >= 4 ? 35 : load.ratio >= 2 ? 25 : 15))
+        } else if let app = input.busyApp, app.percent >= 80, app.seconds >= sustained {
             let fix: MacIssue.Fix = app.ignoredQuit ? .forceQuit(pid: app.pid) : .quit(pid: app.pid)
             // One core pinned for 10+ minutes is how a frozen app looks from outside. a guess, not proof;
             // macOS has no public "not responding" check, and a busy render or build can look the same.

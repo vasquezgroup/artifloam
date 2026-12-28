@@ -9,6 +9,8 @@ Artifloam — local, conservative storage care
 stewardctl scan [--json] [--days N] [--developer-caches] [--diagnostic-logs] [--verbose]
 stewardctl clean-safe [--days N]
 stewardctl duplicates [--json]
+stewardctl developer [--all]   conversations, AI models and emulators, largest first (read-only)
+stewardctl versions            older versions of installed apps (read-only)
 stewardctl status
 
 scan is read-only. clean-safe removes only allowlisted, ignored, untracked,
@@ -32,12 +34,16 @@ do {
     switch command {
     case "scan", "clean-safe":
         let scanner = Scanner(configuration: configuration)
+        // A scan of a busy Mac takes minutes: each result is printed when it's found, not all of them at the end.
+        if command == "scan", !args.contains("--json") {
+            setvbuf(stdout, nil, _IOLBF, 0)
+            scanner.onFinding = { f in print(f.safety.rawValue.uppercased() + " " + formattedBytes(f.bytes) + " " + f.path + "\n  " + f.reason) }
+        }
         let report = try scanner.scan { message in if args.contains("--verbose") { FileHandle.standardError.write(Data((message + "\n").utf8)) } }
         if command == "scan" {
             if args.contains("--json") { try emit(report) }
             else {
                 print("Free: \(formattedBytes(report.disk.free)) • Eligible cache contents: \(formattedBytes(report.eligibleBytes))")
-                for f in report.findings { print("\(f.safety.rawValue.uppercased()) \(formattedBytes(f.bytes)) \(f.path)\n  \(f.reason)") }
                 for n in report.notices { print("NOTICE: \(n)") }
             }
         } else {
@@ -57,6 +63,12 @@ do {
             print("\(report.name)\(report.readable ? "" : " (needs Full Disk Access)") · \(formattedBytes(report.items.reduce(0) { $0 + $1.bytes }))")
             for item in report.items.prefix(12) { print("  \(item.recommended ? "[x]" : "[ ]") \(formattedBytes(item.bytes).padding(toLength: 9, withPad: " ", startingAt: 0)) \(item.profile) · \(item.kind)\(item.site.map { " · " + $0 } ?? "")") }
         }
+    case "developer":
+        // Read-only: conversations, AI models and emulators, largest first.
+        let inventory = DeveloperInventory(configuration: configuration)
+        for item in inventory.scan(activity: .capture()).prefix(args.contains("--all") ? .max : 40) { print("\(formattedBytes(item.bytes))\t\(item.kind.rawValue)\(item.inUse ? " (in use)" : "")\t\(item.group)\t\(item.title)\t\(item.paths.count) items") }
+    case "versions":
+        for old in ApplicationVersions.older(ApplicationInventory.scan()) { print("\(old.isTest ? "test" : "old")\t\(old.app.name) \(old.app.version)\t\(old.app.url.path)\t-> \(old.newest.name) \(old.newest.version)") }
     case "leftovers":
         // Read-only: lists support files of apps that are no longer installed.
         let known = AppLeftovers.knownIdentifiers()

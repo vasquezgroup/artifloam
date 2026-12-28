@@ -54,6 +54,7 @@ final class MacHealthMonitor: ObservableObject {
         if let reading = memory.reading {
             input.pressure = reading.pressure; input.swap = reading.swap; input.ram = reading.total
             pressureSince = reading.pressure == .warning || reading.pressure == .critical ? (pressureSince ?? now) : nil
+            input.load = reading.load
             input.pressureHighFor = pressureSince.map { now.timeIntervalSince($0) } ?? 0
             let busy = Set(memory.cpu.filter { $0.value >= 80 }.keys)
             busySince = busySince.filter { busy.contains($0.key) }
@@ -78,7 +79,7 @@ final class MacHealthMonitor: ObservableObject {
         notified.formIntersection(ids)
         // Notifications need a real app bundle; `swift run` builds have none.
         guard Bundle.main.bundleURL.pathExtension == "app" else { return }
-        for issue in issues where !notified.contains(issue.id) && issue.kind != .network {
+        for issue in issues where !notified.contains(issue.id) && issue.kind != .network && !(issue.kind == .cpu && issue.fix == .none) { // An overloaded Mac comes and goes with a build: shown, never a notification.
             notified.insert(issue.id)
             let center = UNUserNotificationCenter.current()
             let content = UNMutableNotificationContent()
@@ -114,7 +115,7 @@ final class MacHealthMonitor: ObservableObject {
         case .forceQuit(let pid): if let row = memory.reading?.apps.first(where: { $0.id == pid }) { memory.forceQuit(row) }
         case .freeSpace: openSection("Space Map")
         // Opens the window on Performance and quits right away, on the stage.
-        case .quitIdleApps: openSection("Performance"); quitIdleApps?()
+        case .quitIdleApps: openSection("Memory"); quitIdleApps?()
         case .batterySettings: NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
         case .networkSettings: NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Network-Settings.extension")!)
         case .none: break
@@ -125,7 +126,7 @@ final class MacHealthMonitor: ObservableObject {
     /// `prepare` loads what the opened page needs, so it arrives ready rather than filling in afterwards.
     func performOnStage(_ fix: MacIssue.Fix, prepare: @escaping @MainActor () async -> Void, openSection: @escaping (String) -> Void) {
         switch fix {
-        case .quitIdleApps: openSection("Performance"); quitIdleApps?()
+        case .quitIdleApps: openSection("Memory"); quitIdleApps?()
         case .quit(let pid), .forceQuit(let pid):
             guard let row = memory.reading?.apps.first(where: { $0.id == pid }) else { return }
             var asked = false

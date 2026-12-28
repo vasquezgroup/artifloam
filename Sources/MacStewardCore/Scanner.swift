@@ -18,6 +18,8 @@ public final class Scanner: @unchecked Sendable {
     var beforeWalk: (@Sendable (URL) -> Void)?
     /// Runs first in each check that measures a folder; tests hold a check here the same way.
     var beforeCheck: (@Sendable (String) -> Void)?
+    /// Called from the scan's worker threads with each result as it is found. The report at the end stays the complete, final list.
+    public var onFinding: (@Sendable (Finding) -> Void)?
     public init(configuration: Configuration = Configuration(), groups: Set<CleanupGroup>? = nil, summaries: TreeSummaryCache? = nil, priority: DispatchQoS.QoSClass = .utility, skip: ScanSkip = ScanSkip()) { self.configuration = configuration; self.groups = groups; self.summaries = summaries; self.priority = priority; self.skip = skip }
     private func wants(_ group: CleanupGroup) -> Bool { groups?.contains(group) ?? true }
     static let reusableRules: Set<String> = ["simulator-cache", "nx-task-cache", "framework-cache", "xcode-intermediates", "agent-xcode-intermediates",
@@ -34,6 +36,11 @@ public final class Scanner: @unchecked Sendable {
         // Checks start on a few workers as soon as discovery plans them, so results are gathered under a lock.
         let resultLock = NSLock()
         func collect(_ body: () -> Void) { resultLock.lock(); body(); resultLock.unlock() }
+        var foundBytes: UInt64 = 0
+        func found(_ rows: [Finding]) {
+            collect { findings += rows; foundBytes += rows.filter(\.freeable).reduce(0) { $0 + $1.bytes } }
+            if let onFinding { rows.forEach(onFinding) }
+        }
         var checklistLimited = false, planned = 0, completed = 0, failure: Error?, stopped = false, latest: String?, latestStep = ScanStep.access
         let checkLimit = max(1, maximumChecks)
         let queue = OperationQueue(), running = DispatchGroup()
@@ -137,8 +144,11 @@ public final class Scanner: @unchecked Sendable {
                 let hold: Hold? = safe ? nil : active ? .inUse : sensitive ? .unverified : !old ? .recent : .unverified
                 // Only an app-owned cache gets an owner: that's the one case Artifloam can resolve by quitting an app.
                 let owner = hold == .inUse && rule == "app-cache" ? BroadCaches.owner(of: url.lastPathComponent, running: quittableApps) : nil
-                let finding = Finding(path: url.path, group: group, bytes: tree.bytes, modifiedAt: tree.newest, safety: safe ? .automatic : .protected, reason: note, rule: rule, fingerprint: tree.fingerprint, hold: hold, owner: owner)
-                collect { findings.append(finding) }
+                // Package managers clone files between their store and projects; an agent copies whole checkouts. Only there does
+                // the size on disk differ much from what deleting frees, so only those are read a second time.
+                let shares = ["inactive-dependencies", "package-store-cache", "agent-session-scratch"].contains(rule)
+                let finding = Finding(path: url.path, group: group, bytes: shares ? min(tree.bytes, SharedSpace.freeableBytes(url)) : tree.bytes, modifiedAt: tree.newest, safety: safe ? .automatic : .protected, reason: note, rule: rule, fingerprint: tree.fingerprint, hold: hold, owner: owner)
+                found([finding])
             } catch is CancellationError { throw CancellationError() } catch { /* Unknown structures and protected contents never become deletion candidates. */ }
             }
         }
@@ -149,14 +159,23 @@ public final class Scanner: @unchecked Sendable {
                 let old = BroadCaches.oldVersions(cellar: URL(fileURLWithPath: cellar))
                 let bytes = old.reduce(UInt64(0)) { $0 + directoryBytes($1) }
                 guard bytes > 1_000_000 else { return }
-                collect { findings.append(Finding(path: cellar, group: .developerCaches, bytes: bytes, modifiedAt: Date(), safety: .review, reason: String(localized: "\(old.count) older versions of installed formulae. Homebrew removes these itself, in Terminal, where you can watch it."), rule: BroadCaches.brewOldVersionsRule, fingerprint: "review-only", label: String(localized: "Old Homebrew versions"))) }
+                found([Finding(path: cellar, group: .developerCaches, bytes: bytes, modifiedAt: Date(), safety: .review, reason: String(localized: "\(old.count) older versions of installed formulae. Homebrew removes these itself, in Terminal, where you can watch it."), rule: BroadCaches.brewOldVersionsRule, fingerprint: "review-only", label: String(localized: "Old Homebrew versions"))])
             }
         }
-        if wants(.worktrees) { plan(String(localized: "Reviewing Git worktrees…"), step: .worktrees) { let rows = self.worktreeFindings(activity: activity); collect { findings += rows } } }
+        if configuration.includeDeveloperCaches, wants(.developerCaches), configuration.home.standardizedFileURL == FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL {
+            for packages in BroadCaches.condaPackageFolders(home: configuration.home) {
+                plan(String(localized: "Measuring unused conda packages…"), independent: true) {
+                    let bytes = BroadCaches.unusedCondaBytes(packages)
+                    guard bytes > 1_000_000 else { return }
+                    found([Finding(path: packages.path, group: .developerCaches, bytes: bytes, modifiedAt: Date(), safety: .review, reason: String(localized: "Packages no conda environment uses. Conda removes these itself, in Terminal, where you can watch it."), rule: BroadCaches.condaRule, fingerprint: "\(bytes)", label: "conda")])
+                }
+            }
+        }
+        if wants(.worktrees) { plan(String(localized: "Reviewing Git worktrees…"), step: .worktrees) { found(self.worktreeFindings(activity: activity)) } }
         if wants(.xcode) {
             plan(String(localized: "Reviewing Xcode storage…")) {
                 let xcodeStorage = XcodeStorageInventory.inspect(home: self.configuration.home, ignoredPaths: self.configuration.ignoredPaths)
-                collect { findings += xcodeStorage.findings; notices += xcodeStorage.notices }
+                collect { notices += xcodeStorage.notices }; found(xcodeStorage.findings)
             }
         }
         if wants(.agentBuilds) {
@@ -220,6 +239,9 @@ public final class Scanner: @unchecked Sendable {
             let homebrew = configuration.home.appendingPathComponent("Library/Caches/Homebrew")
             if FileManager.default.fileExists(atPath: homebrew.path) { add(homebrew, group: .developerCaches, rule: "homebrew-cache", reason: String(localized: "Homebrew's download cache, unused for at least 30 days. Installed formulae stay; Homebrew downloads again when needed.")) }
             if FileManager.default.fileExists(atPath: npm.path) { add(npm, group: .developerCaches, rule: "npm-cache", reason: String(localized: "npm's download cache, unused for at least 30 days. npm downloads packages again when needed; projects keep what they installed.")) }
+            for cache in DeveloperJunk.nxWorkspaceCaches(home: configuration.home) {
+                add(cache, group: .developerCaches, rule: "package-store-cache", reason: String(localized: "Results of earlier Nx tasks, unused for at least 30 days. Nx builds them again when needed."))
+            }
             for store in DeveloperJunk.packageStores {
                 let url = configuration.home.appendingPathComponent(store.path)
                 if FileManager.default.fileExists(atPath: url.path) { add(url, group: .developerCaches, rule: "package-store-cache", reason: String(localized: "Download cache of \(store.tool), unused for at least 30 days. It downloads again when needed; projects keep what they installed.")) }
@@ -340,10 +362,10 @@ public final class Scanner: @unchecked Sendable {
             // A big cache can take a while, so a slow check is only offered for skipping, never skipped by itself.
             resultLock.lock(); let measuring = checkWatches; resultLock.unlock()
             let held = sweep(measuring, autoSkip: false, counted: true)
-            resultLock.lock(); let now = (completed, latest), step = latestStep; resultLock.unlock()
+            resultLock.lock(); let now = (completed, latest), step = latestStep, freeable = foundBytes; resultLock.unlock()
             if held != heldCheck { heldCheck = held; reported = (now.0, nil) }
-            if let held, now.0 != reported.0 || reported.1 == nil { status(ScanProgress(message: stillReadingMessage(held), completed: now.0, total: total, step: step, stalled: tilde(held))); reported = (now.0, held) }
-            else if held == nil, now != reported, let label = now.1 { status(ScanProgress(message: label, completed: now.0, total: total, step: step)); reported = now }
+            if let held, now.0 != reported.0 || reported.1 == nil { status(ScanProgress(message: stillReadingMessage(held), completed: now.0, total: total, step: step, stalled: tilde(held), foundBytes: freeable)); reported = (now.0, held) }
+            else if held == nil, now != reported, let label = now.1 { status(ScanProgress(message: label, completed: now.0, total: total, step: step, foundBytes: freeable)); reported = now }
         }
         try Task.checkCancellation()
         if let failure { throw failure }
@@ -380,17 +402,20 @@ public final class Scanner: @unchecked Sendable {
         // The default branch is looked up once per repository, not once per worktree (up to five Git calls each).
         let primaries = Array(Set(primaryOf.values))
         let bases = Dictionary(uniqueKeysWithValues: zip(primaries, parallelMap(primaries) { WorktreeReview.baseRef(URL(fileURLWithPath: $0)) }))
+        // Links between checkouts are read once per repository too.
+        let checkouts = Dictionary(grouping: paths, by: { primaryOf[$0] ?? "" })
+        let links = Dictionary(uniqueKeysWithValues: checkouts.map { primary, trees in (primary, WorktreeReview.links(in: ([primary] + trees).filter { !$0.isEmpty }.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath() })) })
         return parallelMap(paths) { path in
             let url = URL(fileURLWithPath: path, isDirectory: true)
-            let verdict = WorktreeReview.assess(path, configuration: configuration, activity: activity, sessions: sessions, knownBase: primaryOf[path].flatMap { bases[$0] })
+            let verdict = WorktreeReview.assess(path, configuration: configuration, activity: activity, sessions: sessions, knownBase: primaryOf[path].flatMap { bases[$0] }, knownLinks: links[primaryOf[path] ?? ""])
             let merged = verdict.unmerged > 0 ? [] : [verdict.base == "HEAD" ? String(localized: "Merged into the primary checkout.") : String(localized: "Merged into \(verdict.base).")]
             // Kept only for a running process: still say what Git found, since the person may delete it anyway.
             let reason = verdict.overridable ? ([verdict.blocker!] + merged).joined(separator: " ") : verdict.blocker ?? (merged + verdict.warnings).joined(separator: " ")
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-            return Finding(path: path, group: .worktrees, bytes: directoryBytes(url), modifiedAt: values?.contentModificationDate ?? Date(), safety: verdict.blocker == nil ? .review : .protected, reason: reason, rule: "worktree-review-only", fingerprint: verdict.fingerprint, lastUsedAt: verdict.lastUsed, warnings: verdict.warnings, hold: verdict.overridable ? .inUse : nil,
+            return Finding(path: path, group: .worktrees, bytes: SharedSpace.freeableBytes(url), modifiedAt: values?.contentModificationDate ?? Date(), safety: verdict.blocker == nil ? .review : .protected, reason: reason, rule: "worktree-review-only", fingerprint: verdict.fingerprint, lastUsedAt: verdict.lastUsed, warnings: verdict.warnings, hold: verdict.overridable ? .inUse : nil,
                            worktree: verdict.blocker == nil || verdict.overridable ? verdict.status : nil,
                            // Not merged but pushed: the commits are on the server and the branch is kept, so nothing is lost.
-                           finished: verdict.blocker == nil && verdict.status.notPushed == 0 && !verdict.losesWork && !verdict.inUse && (verdict.lastUsed.map { Date().timeIntervalSince($0) >= WorktreeReview.sessionInterval } ?? true))
+                           finished: verdict.blocker == nil && verdict.status.notPushed == 0 && !verdict.losesWork && verdict.linkedFrom.isEmpty && !verdict.inUse && (verdict.lastUsed.map { Date().timeIntervalSince($0) >= WorktreeReview.sessionInterval } ?? true))
         }
     }
 }

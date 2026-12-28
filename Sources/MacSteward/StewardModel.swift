@@ -14,7 +14,19 @@ final class StewardModel: ObservableObject {
     @Published var section = "Overview" { didSet { if section != cameFrom?.to { cameFrom = nil } } }
     /// A page opened from inside another one, so it can show the way back. Going anywhere else forgets it.
     @Published private(set) var cameFrom: (from: String, to: String)?
-    func openPage(_ target: String) { let from = section; section = target; cameFrom = (from, target) }
+    func openPage(_ target: String) {
+        let from = section
+        show(target)
+        if from != section { cameFrom = (from, section) }
+    }
+    /// The open tab of each page that has tabs.
+    @Published var tabs = ["My Clutter": "Duplicates", "Applications": "Uninstaller", "Performance": "Status"]
+    static let pageTabs = ["My Clutter": ["Duplicates", "Large & old files"], "Applications": ["Uninstaller", "Leftovers"],
+                           "Performance": ["Status", "Memory", "Login & background items", "System", "Processes"]]
+    /// Every tool has one home. Asking for a tab opens its page on that tab.
+    func show(_ target: String) {
+        if let home = Self.pageTabs.first(where: { $0.value.contains(target) })?.key { tabs[home] = target; section = home } else { section = target }
+    }
     func goBack() { if let from = cameFrom?.from { section = from } }
     /// Settings hosts General, Automation and Activity as tabs.
     @Published var settingsTab = "General"
@@ -28,6 +40,7 @@ final class StewardModel: ObservableObject {
     let trashBins = TrashBinsState()
     let leftovers = LeftoversState()
     let startup = StartupState()
+    let developer = DeveloperState()
     let browsers = BrowserDataState()
     let iphone = IPhoneState()
     let status = StatusState()
@@ -36,7 +49,7 @@ final class StewardModel: ObservableObject {
     /// Module summaries read these tool states, so their changes must refresh views observing the model.
     init() {
         health = MacHealthMonitor(dashboard: dashboard, memory: memory)
-        let tools: [AnyPublisher<Void, Never>] = [largeFiles.objectWillChange.map { _ in }.eraseToAnyPublisher(), trashBins.objectWillChange.map { _ in }.eraseToAnyPublisher(), leftovers.objectWillChange.map { _ in }.eraseToAnyPublisher(), startup.objectWillChange.map { _ in }.eraseToAnyPublisher(), updates.objectWillChange.map { _ in }.eraseToAnyPublisher(), browsers.objectWillChange.map { _ in }.eraseToAnyPublisher(), iphone.objectWillChange.map { _ in }.eraseToAnyPublisher()]
+        let tools: [AnyPublisher<Void, Never>] = [largeFiles.objectWillChange.map { _ in }.eraseToAnyPublisher(), trashBins.objectWillChange.map { _ in }.eraseToAnyPublisher(), leftovers.objectWillChange.map { _ in }.eraseToAnyPublisher(), startup.objectWillChange.map { _ in }.eraseToAnyPublisher(), updates.objectWillChange.map { _ in }.eraseToAnyPublisher(), browsers.objectWillChange.map { _ in }.eraseToAnyPublisher(), developer.objectWillChange.map { _ in }.eraseToAnyPublisher(), iphone.objectWillChange.map { _ in }.eraseToAnyPublisher()]
         forwarding = tools.map { $0.receive(on: RunLoop.main).sink { [weak self] in self?.objectWillChange.send() } }
         // Memory refreshes every second or two; the summary only needs an occasional update.
         forwarding.append(health.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.objectWillChange.send() })
@@ -44,6 +57,8 @@ final class StewardModel: ObservableObject {
         // Keep space free checks every disk reading the dashboard and health monitor take (every 20 s in the background).
         forwarding.append(dashboard.$sample.compactMap { $0?.disk }.receive(on: RunLoop.main).sink { [weak self] disk in
             guard let self else { return }
+            // The sidebar's free space follows every reading, not only the last scan.
+            if self.disk != disk { self.disk = disk }
             self.keeper.consider(disk: disk, configuration: self.configuration, busy: self.busy || self.scanning || self.cleaning != nil || self.removal != nil)
         })
         health.quitIdleApps = { [weak self] in self?.quitIdleAppsOnStage() }
@@ -103,6 +118,9 @@ final class StewardModel: ObservableObject {
     @Published var checks = [SecurityCheck]()
     @Published var duplicates = [DuplicateGroup]()
     @Published var duplicateChecked = false
+    /// The full scan's duplicate search, which goes on after the other results are shown.
+    @Published private(set) var duplicateSearching = false
+    private var duplicateRun: Task<Void, Never>?
     @Published var duplicateChoice = Set<String>()
     /// The copy each duplicate group keeps, worked out once in the background after a scan.
     private(set) var duplicateKeep = [String: String]()
@@ -161,9 +179,9 @@ final class StewardModel: ObservableObject {
     @Published var group: CleanupGroup = .agentBuilds { didSet { search = "" } }
     @Published var showAllFindings = true { didSet { search = "" } }
     var reviewGroups: [CleanupGroup] {
-        let general: [CleanupGroup] = [.userCaches, .userLogs]
+        let general: [CleanupGroup] = reviewingDeveloper ? [] : [.userCaches, .userLogs]
         return general + CleanupGroup.allCases.filter { candidate in
-            !general.contains(candidate) && ((report?.findings.contains { $0.group == candidate } ?? false) || (!showAllFindings && group == candidate))
+            !general.contains(candidate) && CleanupGroup.developer.contains(candidate) == reviewingDeveloper && ((report?.findings.contains { $0.group == candidate } ?? false) || (!showAllFindings && group == candidate))
         }
     }
     var reviewSelectionID: String { showAllFindings ? "all" : group.id }
@@ -198,10 +216,13 @@ final class StewardModel: ObservableObject {
         stubborn.forEach { kill($0.processIdentifier, SIGTERM) }
         for _ in 0..<6 where stubborn.contains(where: { !$0.isTerminated }) { try? await Task.sleep(for: .milliseconds(500)) }
     }
-    func review(_ group: CleanupGroup? = nil) {
+    /// The review lists what belongs to the page it was opened from: Developer's groups, or everyone's.
+    @Published private(set) var reviewingDeveloper = false
+    func review(_ group: CleanupGroup? = nil, developer: Bool = false) {
+        reviewingDeveloper = group.map(CleanupGroup.developer.contains) ?? developer
         if let group { self.group = group; showAllFindings = false }
         else { showAllFindings = true }
-        section = "Cleanup"
+        section = reviewingDeveloper ? "Developer" : "Cleanup"
     }
     @Published var search = ""
     @Published var scheduleEnabled = Scheduler.isInstalled
@@ -247,7 +268,9 @@ final class StewardModel: ObservableObject {
     /// Caches whose app the person chose to keep open in the confirmation: the next clean leaves them alone.
     var keptOpen = Set<String>()
     /// Everything ticked on every page: the one Remove selected button takes all of it, whichever category is open.
-    var chosenCaches: [Finding] { report?.findings.filter { selected.contains($0.id) && removable($0) && $0.group != .worktrees } ?? [] }
+    /// What the open review lists. Its buttons act on these only: a tick made on the other page never goes unseen.
+    var scopedFindings: [Finding] { report?.findings.filter { CleanupGroup.developer.contains($0.group) == reviewingDeveloper } ?? [] }
+    var chosenCaches: [Finding] { scopedFindings.filter { selected.contains($0.id) && removable($0) && $0.group != .worktrees } }
     /// Red-locked items the person opened one by one. Deleting them still needs the typed confirmation.
     @Published var unlockedDangerous = Set<String>()
     func unlockDangerous(_ finding: Finding) { guard finding.dangerous else { return }; unlockedDangerous.insert(finding.id); selected.insert(finding.id) }
@@ -261,12 +284,12 @@ final class StewardModel: ObservableObject {
     /// Unlocked, so it shows a checkbox now; the row keeps a small lock in the color it had.
     func wasLocked(_ finding: Finding) -> Bool { unlockedDangerous.contains(finding.id) && finding.dangerous || unlockedWorktrees.contains(finding.id) && finding.worktreeLight == .red }
     func removable(_ finding: Finding) -> Bool { finding.userCleanable || (finding.dangerous && unlockedDangerous.contains(finding.id)) }
-    var chosenWorktrees: [Finding] { reviewableWorktrees.filter { worktreeSelection.contains($0.id) } }
+    var chosenWorktrees: [Finding] { reviewingDeveloper ? reviewableWorktrees.filter { worktreeSelection.contains($0.id) } : [] }
     enum FindingOrder: String, CaseIterable { case largest, newest, oldest, name }
     @Published var findingOrder = FindingOrder.largest
     @Published var onlySelected = false
     var groupFindings: [Finding] {
-        let shown = report?.findings.filter { (showAllFindings || $0.group == group) && (search.isEmpty || $0.path.localizedCaseInsensitiveContains(search))
+        let shown = report?.findings.filter { (showAllFindings ? CleanupGroup.developer.contains($0.group) == reviewingDeveloper : $0.group == group) && (search.isEmpty || $0.path.localizedCaseInsensitiveContains(search))
             && (!onlySelected || ($0.group == .worktrees ? worktreeSelection : selected).contains($0.id)) } ?? []
         switch findingOrder {
         case .largest: return shown // The scan already sorts by size.
@@ -277,13 +300,22 @@ final class StewardModel: ObservableObject {
     }
     /// Folder totals reused between scans in this session while FSEvents shows them unchanged.
     nonisolated static let treeSummaries = TreeSummaryCache()
-    static let junkGroups: Set<CleanupGroup> = Set(CleanupGroup.allCases).subtracting([.worktrees])
-    /// The Cleanup module: caches, logs and AI leftovers plus worktrees, in one scan.
-    static let cleanupGroups: Set<CleanupGroup> = Set(CleanupGroup.allCases)
+    /// The Cleanup page: what every Mac collects.
+    static let cleanupGroups: Set<CleanupGroup> = Set(CleanupGroup.allCases).subtracting(CleanupGroup.developer)
+    /// What has been scanned so far, so a page whose groups were never looked at says so instead of "nothing found".
+    @Published private(set) var scannedGroups = Set<CleanupGroup>()
+    func scanned(_ page: String) -> Bool {
+        report != nil && !scannedGroups.isDisjoint(with: page == "Developer" ? CleanupGroup.developer : Self.cleanupGroups)
+    }
+    /// The Developer page is there only when there is something for it: developer tools on this Mac, or something they left.
+    var hasDeveloperTools: Bool { Self.developerTools || developer.items?.isEmpty == false || report?.findings.contains { CleanupGroup.developer.contains($0.group) } == true }
+    private static let developerTools: Bool = DeveloperInventory().hasAnything
+        || ["com.apple.dt.Xcode", "com.microsoft.VSCode", "com.google.android.studio", "com.todesktop.230313mzl4w4u92"].contains { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+    func scanDeveloper() { scan(only: CleanupGroup.developer); if scanning { developer.scan(configuration) } }
     /// Keep space free couldn't free enough alone: show everything a person can choose to remove, largest first.
     func reviewLowSpace() {
-        section = "Cleanup"; review()
-        scan(only: Self.cleanupGroups)
+        section = "Overview"
+        scan(only: Set(CleanupGroup.allCases))
     }
     /// Runs only one tool's groups; nil scans everything (Overview).
     func scan(allTools: Bool = false, only groups: Set<CleanupGroup>? = nil) {
@@ -294,19 +326,14 @@ final class StewardModel: ObservableObject {
         let config = configuration
         let runID = UUID(); scanRunID = runID
         let receiver = self
-        let relay = ScanProgressRelay(pending: allTools ? 2 : 0)
+        let relay = ScanProgressRelay(pending: allTools ? 1 : 0)
+        if allTools { searchDuplicatesInBackground() }
         let skip = ScanSkip(); scanSkip = skip
         // Read alongside the scan: read after it, they kept the app busy another 0.1–0.5 s.
         let inventory = allTools ? Task.detached(priority: .utility) { (ApplicationInventory.scan(), BackgroundInventory.scan().filter { $0.scope == "Your account" }.count) } : nil
         let task = Task.detached(priority: .userInitiated) {
-            // The system checks and the duplicate search run alongside project discovery and the main scan.
-            // Duplicates are searched across the whole home folder; macOS and app bundles hold intentional copies.
-            let downloads: URL? = allTools ? config.home : nil
-            // Full Disk Access is the one permission this scan asks for; without it, folders macOS guards one by one are left out.
-            let limited = allTools && FullDiskAccess.status(home: config.home) != .granted
-            let skips = DuplicateFinder.backgroundSkips(home: config.home, fullDiskAccess: !limited)
+            // The system checks run alongside project discovery and the main scan.
             async let system = allTools ? (SystemAudit.checks(), BackgroundInventory.scan()) : nil
-            async let duplicateSearch = downloads.map { folder in Result { try DuplicateFinder.scan(folder: folder, skipping: skips) } }
             let known = KnownProjectDiscovery.discover(home: config.home, claudeHome: config.claudeHome, codexHome: config.codexHome)
             try Task.checkCancellation()
             await MainActor.run { if receiver.scanRunID == runID { receiver.access.acceptKnownProjects(known) } }
@@ -320,22 +347,7 @@ final class StewardModel: ObservableObject {
             if allTools, let (checks, background) = await system {
                 await MainActor.run { if receiver.scanRunID == runID { receiver.receiveScanProgress(relay.extra(completed: 0, message: String(localized: "Checking system settings…")), runID: runID) } }
                 try Task.checkCancellation()
-                await MainActor.run { if receiver.scanRunID == runID { receiver.checks = checks; receiver.agents = background; receiver.auditApps(); receiver.receiveScanProgress(relay.extra(completed: 1, message: String(localized: "Searching for duplicates…")), runID: runID) } }
-                do {
-                    guard let search = await duplicateSearch else {
-                        await MainActor.run { receiver.receiveScanProgress(relay.extra(completed: 2, message: String(localized: "Duplicate search skipped — no folder selected.")), runID: runID) }
-                        return ScanReport(home: report.home, findings: report.findings, notices: report.notices + [String(localized: "The duplicate search was skipped because no folder has been chosen. Open Tools > Duplicates to choose one. Other checks are complete.")])
-                    }
-                    let duplicates = try search.get()
-                    let keep = DuplicateGroup.oldestCopies(duplicates)
-                    try Task.checkCancellation()
-                    await MainActor.run { if receiver.scanRunID == runID { receiver.duplicates = duplicates; receiver.duplicateKeep = keep; receiver.duplicateChoice = DuplicateGroup.extras(duplicates, keeping: keep); receiver.duplicateChecked = true; receiver.receiveScanProgress(relay.extra(completed: 2, message: String(localized: "All checks complete.")), runID: runID) } }
-                } catch is CancellationError { throw CancellationError() }
-                catch {
-                    await MainActor.run { receiver.receiveScanProgress(relay.extra(completed: 2, message: String(localized: "Duplicate search finished with an access notice.")), runID: runID) }
-                    return ScanReport(home: report.home, findings: report.findings, notices: report.notices + [String(localized: "Duplicate search: \(error.localizedDescription)")])
-                }
-                if limited { return ScanReport(home: report.home, findings: report.findings, notices: report.notices + [String(localized: "Without Full Disk Access, the duplicate search left out Desktop, Documents and Downloads.")]) }
+                await MainActor.run { if receiver.scanRunID == runID { receiver.checks = checks; receiver.agents = background; receiver.auditApps(); receiver.receiveScanProgress(relay.extra(completed: 1, message: String(localized: "All checks complete.")), runID: runID) } }
             }
             return report
         }
@@ -347,12 +359,16 @@ final class StewardModel: ObservableObject {
                 let total = relay.fullTotal
                 receiveScanProgress(ScanProgress(message: String(localized: "Scan complete."), completed: total, total: total), runID: runID)
                 scanCompleteShown = true
+                // Results from an earlier search would be added to the new total while this one is still running.
+                if duplicateSearching { duplicates = []; duplicateChoice = []; duplicateChecked = false }
                 try? await Task.sleep(for: .milliseconds(240))
                 guard scanRunID == runID else { scanTask = nil; return }
                 // A focused scan replaces only its own groups and keeps the other tools' results.
                 let kept = groups.map { only in report?.findings.filter { !only.contains($0.group) } ?? [] } ?? []
-                report = ScanReport(home: result.home, findings: (kept + result.findings).sorted { $0.bytes > $1.bytes }, notices: result.notices)
+                report = ScanReport(home: result.home, findings: (kept + result.findings).sorted { $0.bytes > $1.bytes }, notices: result.notices + (duplicateNotice.map { [$0] } ?? []))
+                scannedGroups = (report == nil ? [] : scannedGroups).union(groups ?? Set(CleanupGroup.allCases))
                 if allTools {
+                    if hasDeveloperTools { developer.scan(configuration) }
                     // Smart Care-style overview: a quick look at each module, no permission prompts.
                     leftovers.scan(); browsers.scan(); Task { await memory.refresh() }
                     if let (apps, agents) = await inventory?.value {
@@ -382,11 +398,39 @@ final class StewardModel: ObservableObject {
         }
         scanProgress = update; progress = update.message
     }
+    private var duplicateNotice: String?
+    private func stopDuplicateSearch() { duplicateRun?.cancel(); duplicateRun = nil; duplicateSearching = false }
+    /// Reads every large file, so on a busy Mac it takes far longer than the rest of the scan. It has its own run: the other
+    /// results appear as soon as they are ready, and this one is added when it's done.
+    private func searchDuplicatesInBackground() {
+        stopDuplicateSearch(); duplicateSearching = true; duplicateNotice = nil
+        let home = configuration.home
+        duplicateRun = Task { [weak self] in
+            let search = Task.detached(priority: .userInitiated) { () throws -> ([DuplicateGroup], [String: String], Bool) in
+                // The whole home folder; macOS and app bundles hold intentional copies. Full Disk Access is the one permission
+                // this scan asks for; without it, folders macOS guards one by one are left out.
+                let limited = FullDiskAccess.status(home: home) != .granted
+                let groups = try DuplicateFinder.scan(folder: home, skipping: DuplicateFinder.backgroundSkips(home: home, fullDiskAccess: !limited))
+                return (groups, DuplicateGroup.oldestCopies(groups), limited)
+            }
+            let result = await withTaskCancellationHandler { await search.result } onCancel: { search.cancel() }
+            guard let self, !Task.isCancelled else { return }
+            switch result {
+            case .success(let (groups, keep, limited)):
+                duplicates = groups; duplicateKeep = keep; duplicateChoice = DuplicateGroup.extras(groups, keeping: keep); duplicateChecked = true
+                if limited { duplicateNotice = String(localized: "Without Full Disk Access, the duplicate search left out Desktop, Documents and Downloads.") }
+            case .failure(let failure): duplicateNotice = String(localized: "Duplicate search: \(failure.localizedDescription)")
+            }
+            duplicateSearching = false; duplicateRun = nil
+            // Already on screen: the note joins it. Still scanning: the scan adds it when it finishes.
+            if !scanning, let note = duplicateNotice, let report { self.report = ScanReport(home: report.home, findings: report.findings, notices: report.notices + [note]) }
+        }
+    }
     /// The Skip button: leaves out the folder macOS is holding back and carries on with the rest.
     func skipStalledFolder() { scanSkip?.request() }
     private var scanSkip: ScanSkip?
     func cancelScan() {
-        scanTask?.cancel()
+        scanTask?.cancel(); stopDuplicateSearch()
         // File-system calls may remain in macOS until a permission/provider request returns.
         // Stop the visible operation immediately and discard every late callback/result.
         scanRunID = nil; busy = false
@@ -396,7 +440,7 @@ final class StewardModel: ObservableObject {
     func categorySelected(_ group: CleanupGroup?) -> Bool { allSelected(choosable(group)) }
     /// What a checkbox takes. A worktree in use is never bulk-selected; each chosen one is rechecked with Git before it goes.
     func choosable(_ group: CleanupGroup?) -> [Finding] {
-        let all = report?.findings ?? []
+        let all = group == nil ? scopedFindings : report?.findings ?? []
         // Red items the person unlocked count too, but only within their own category, never in "Select ready".
         let unlocked = group == nil ? [] : all.filter { $0.group == group && $0.dangerous && unlockedDangerous.contains($0.id) }
         return (all.bulkChoosable(in: group) + unlocked).filter { $0.group != .worktrees || !Self.inUse($0) }
@@ -426,12 +470,12 @@ final class StewardModel: ObservableObject {
     func requestWorktreeRemoval(_ chosen: [Finding]) {
         guard !busy, !chosen.isEmpty else { return }
         busy = true
-        let config = configuration
+        let config = configuration, folder = saveLooseFiles ? WorktreeReview.savedFilesFolder() : nil
         let box = WorktreeResults()
         // On the stage, one worktree at a time: each is rechecked with Git right before it goes, and Stop leaves the rest.
         runStage(.worktrees, total: chosen.count, first: chosen.first?.title ?? "", work: { report, stop in
             var freed: UInt64 = 0
-            let results = WorktreeReview.delete(chosen, configuration: config, progress: { done, title in
+            let results = WorktreeReview.delete(chosen, configuration: config, savingTo: folder, progress: { done, title in
                 // counts a worktree's size as it's handled; the final total counts only the ones actually deleted.
                 freed = chosen.prefix(done).reduce(0) { $0 + $1.bytes }; report(done, freed, title)
             }, shouldStop: { stop.isSet })
@@ -441,12 +485,14 @@ final class StewardModel: ObservableObject {
                                 failures: zip(chosen, results).compactMap { finding, result in if case .failure(let error) = result { return String(localized: "\(finding.title) · \(error.localizedDescription)") } else { return nil } })
         }, completed: { [weak self] _ in self?.finishWorktreeRemoval(chosen, box.value) })
     }
+    /// Files that exist only in a worktree are copied out before it goes. The confirmation lets the person turn it off.
+    var saveLooseFiles = true
     private func finishWorktreeRemoval(_ chosen: [Finding], _ results: [Result<WorktreeRemoval, Error>]) {
-        var moved = [String](), kept = [String](), branches = [String]()
+        var moved = [String](), kept = [String](), branches = [String](), saved = 0
         for (finding, result) in zip(chosen, results) {
             switch result {
             case .success(let removal):
-                moved.append(finding.id)
+                moved.append(finding.id); if removal.saved != nil { saved += 1 }
                 if let branch = removal.branch { branches.append(removal.branchDeleted ? String(localized: "\(branch) (was \(String(removal.head.prefix(10))))") : String(localized: "\(branch) kept")) }
             case .failure(let error): kept.append(String(localized: "\(finding.title): \(error.localizedDescription)"))
             }
@@ -455,6 +501,7 @@ final class StewardModel: ObservableObject {
         worktreeSelection.subtract(moved); unlockedWorktrees.subtract(moved)
         let deleted = String(localized: "\(moved.count) worktrees deleted.")
         progress = branches.isEmpty ? deleted : deleted + " " + String(localized: "Branches: \(branches.joined(separator: ", ")). Restore one with git branch <name> <commit>.")
+        if saved > 0 { reveal(WorktreeReview.savedFilesFolder().path) }
         if !kept.isEmpty { error = String(localized: "Kept because they changed or could not be verified:\n\(kept.joined(separator: "\n"))") }
         disk = .read(); busy = false
     }
@@ -537,8 +584,25 @@ final class StewardModel: ObservableObject {
         }
         duplicateChoice.subtract(gone); disk = .read()
     }
+    /// Keeps every file where it is and lets identical ones use the same space. Nothing is deleted.
+    func shareDuplicates(_ groups: [DuplicateGroup]) {
+        guard !busy, !groups.isEmpty else { return }
+        let box = ShareResults()
+        runStage(.share, total: groups.count, first: URL(fileURLWithPath: groups[0].files[0]).lastPathComponent, work: { report, stop in
+            let results = SharedSpace.share(groups, activity: .capture(), progress: report, shouldStop: { stop.isSet })
+            box.set(results.map { ($0.id, $0.skipped) })
+            return StageOutcome(completed: results.count, bytes: results.reduce(0) { $0 + $1.freed }, failures: results.flatMap(\.skipped).map { String(localized: "\(URL(fileURLWithPath: $0).lastPathComponent.displaySafe) was left as it is: it's open, changed or can't share its space.") })
+        }, completed: { [weak self] _ in
+            guard let self else { return }
+            // Shared copies have nothing left to free. A group with a file that was left alone stays in the list.
+            let done = Set(box.value.filter { $0.1.isEmpty }.map(\.0))
+            duplicateChoice.subtract(duplicates.filter { done.contains($0.id) }.flatMap(\.files))
+            duplicates.removeAll { done.contains($0.id) }
+        })
+    }
     func scanDuplicates() {
         guard !busy else { return }
+        stopDuplicateSearch()
         let folder = FileManager.default.homeDirectoryForCurrentUser
         busy = true; checking = true; progress = String(localized: "Comparing files by size and SHA-256…")
         let id = UUID(); checkRun = id
@@ -568,10 +632,10 @@ final class StewardModel: ObservableObject {
     func openXcode() {
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") { NSWorkspace.shared.open(url) }
     }
-    /// Terminal runs it, not this app, so a replaced `brew` never gets this app's disk access.
-    func runBrewCleanup(cellar: String) {
-        guard let script = BroadCaches.brewCleanupScript(cellar: cellar) else { return }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("artifloam-brew-cleanup-\(UUID().uuidString).command")
+    /// Terminal runs it, not this app, so a replaced `brew` or `conda` never gets this app's disk access.
+    func runInTerminal(_ script: String?) {
+        guard let script else { return }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("artifloam-cleanup-\(UUID().uuidString).command")
         do {
             try script.write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
@@ -609,9 +673,15 @@ private final class ScanProgressRelay: @unchecked Sendable {
     }
     func extra(completed: Int, message: String) -> ScanProgress {
         lock.lock(); defer { lock.unlock() }
-        latest = ScanProgress(message: message, completed: total + min(pending, max(0, completed)), total: total + pending, step: .tools)
+        latest = ScanProgress(message: message, completed: total + min(pending, max(0, completed)), total: total + pending, step: .tools, foundBytes: latest.foundBytes)
         return latest
     }
+}
+
+private final class ShareResults: @unchecked Sendable {
+    private let lock = NSLock(); private var results = [(String, [String])]()
+    var value: [(String, [String])] { lock.lock(); defer { lock.unlock() }; return results }
+    func set(_ new: [(String, [String])]) { lock.lock(); results = new; lock.unlock() }
 }
 
 /// Hands worktree results from the background stage run back to the model.

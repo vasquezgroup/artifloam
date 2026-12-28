@@ -135,6 +135,9 @@ struct AppRemovalView: View {
     @State private var trashRequest: TrashRequest?
     @State private var note: String?
     @State private var byLastUsed = true
+    /// Real sizes, filled in one app at a time: a large app holds tens of thousands of files.
+    @State private var sizes = [String: UInt64]()
+    @State private var olderOpen = true
     /// The apps you use stay folded away: the list opens on the ones you could remove.
     @State private var open: Set<AppUsageAge> = [.overYear, .sixMonths]
     private var matches: [InstalledApplication] {
@@ -171,17 +174,44 @@ struct AppRemovalView: View {
                 Button("Delete \(selection.count)…", role: .destructive) { trashRequest = TrashRequest(urls: apps.filter { selection.contains($0.id) && removable($0) }.map(\.url)) }
                     .buttonStyle(CleanupGlassButtonStyle(compact: true)).disabled(selection.isEmpty)
             }
+            olderVersions(removable: removable, running: running)
             if matches.isEmpty && !apps.isEmpty { Text("No apps match this search.").foregroundStyle(.secondary) }
             ForEach(AppUsageAge.allCases) { age in
                 if let list = groups[age] { section(age, list, removable: removable, running: running) }
             }
             Text("Running apps, Apple apps and Artifloam are protected. Removing an app does not cancel subscriptions. Some related files may stay behind.").stewardFont(.caption).foregroundStyle(.secondary)
         }.onAppear { refresh() }
+        .task(id: apps.map(\.id)) {
+            for app in apps where sizes[app.id] == nil {
+                if Task.isCancelled { return }
+                let url = app.url
+                sizes[app.id] = await Task.detached(priority: .utility) { SharedSpace.freeableBytes(url) }.value
+            }
+        }
         .sheet(item: $trashRequest) { request in
             TrashReviewSheet(urls: request.urls, allowApplications: true) { results in
                 note = String(localized: "App bundles deleted: \(results.filter { $0.error == nil }.count)."); refresh()
             }
         }
+    }
+    /// Offered, never ticked: people keep an old version on purpose, for old project files or plug-ins.
+    @ViewBuilder private func olderVersions(removable: @escaping (InstalledApplication) -> Bool, running: Set<String>) -> some View {
+        let older = ApplicationVersions.older(apps).filter { item in matches.contains { $0.id == item.id } }
+        if !older.isEmpty {
+            let ids = older.map(\.app).filter(removable).map(\.id)
+            FoldSection(title: String(localized: "Older versions"), count: String(localized: "\(older.count) apps"), open: olderOpen || !search.isEmpty, canSelectAll: !ids.isEmpty,
+                        selectAll: Binding(get: { !ids.isEmpty && selection.isSuperset(of: ids) }, set: { if $0 { selection.formUnion(ids) } else { selection.subtract(ids) } }),
+                        toggle: { olderOpen.toggle() }) {
+                ForEach(older) { item in
+                    Divider().opacity(0.25)
+                    row(item.app, removable: removable, running: running, note: item.isTest ? String(localized: "Test version of \(item.newest.name) \(item.newest.version)") : String(localized: "You also have \(item.newest.name) \(item.newest.version)"))
+                }
+            }
+        }
+    }
+    private func row(_ app: InstalledApplication, removable: (InstalledApplication) -> Bool, running: Set<String>, note: String? = nil) -> some View {
+        AppRow(app: app, used: used(app), bytes: sizes[app.id], note: note, locked: !removable(app), lockReason: running.contains(app.url.path) ? String(localized: "Running", comment: "Label on an app that is open right now") : String(localized: "Protected", comment: "Label on an app Artifloam will not remove"),
+               selected: Binding(get: { selection.contains(app.id) }, set: { if $0 { selection.insert(app.id) } else { selection.remove(app.id) } }))
     }
     /// One age group: a header that folds it and ticks all of it, then one compact row per app.
     private func section(_ age: AppUsageAge, _ list: [InstalledApplication], removable: @escaping (InstalledApplication) -> Bool, running: Set<String>) -> some View {
@@ -191,8 +221,7 @@ struct AppRemovalView: View {
                            toggle: { if open.contains(age) { open.remove(age) } else { open.insert(age) } }) {
             ForEach(list) { app in
                 Divider().opacity(0.25)
-                AppRow(app: app, used: used(app), locked: !removable(app), lockReason: running.contains(app.url.path) ? String(localized: "Running", comment: "Label on an app that is open right now") : String(localized: "Protected", comment: "Label on an app Artifloam will not remove"),
-                       selected: Binding(get: { selection.contains(app.id) }, set: { if $0 { selection.insert(app.id) } else { selection.remove(app.id) } }))
+                row(app, removable: removable, running: running)
             }
         }
     }
@@ -252,6 +281,8 @@ struct FoldSection<Content: View>: View {
 private struct AppRow: View {
     let app: InstalledApplication
     let used: String
+    var bytes: UInt64? = nil
+    var note: String? = nil
     let locked: Bool
     let lockReason: String
     @Binding var selected: Bool
@@ -260,11 +291,16 @@ private struct AppRow: View {
         HStack(spacing: 12) {
             Toggle(String(localized: "Select \(app.name)"), isOn: $selected).toggleStyle(.stewardCheckboxOnly).disabled(locked).opacity(locked ? 0.4 : 1)
             Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().scaledToFit().frame(width: 28, height: 28)
-            Text(app.name).stewardFont(.body, weight: .medium).lineLimit(1).help(app.identifier + " · " + app.version)
+            VStack(alignment: .leading, spacing: 1) {
+                // Two versions can share a name, so an older one shows its number.
+                Text(note == nil ? app.name : "\(app.name) \(app.version)").stewardFont(.body, weight: .medium).lineLimit(1).help(app.identifier + " · " + app.version)
+                if let note { Text(note).stewardFont(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
             if locked { Text(lockReason).stewardFont(.caption).foregroundStyle(.secondary) }
             Spacer()
             if hovered { Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }.controlSize(.small) }
             Text(used).stewardFont(.callout).foregroundStyle(.secondary).monospacedDigit()
+            Text(bytes.map(formattedBytes) ?? "…").stewardFont(.callout, weight: .medium).monospacedDigit().frame(minWidth: 76, alignment: .trailing)
         }.padding(.horizontal, 14).padding(.vertical, 7)
         .background(.white.opacity(hovered ? 0.06 : 0))
         .contentShape(Rectangle()).onHover { hovered = $0 }

@@ -26,6 +26,10 @@ public struct WorktreeAssessment: Sendable {
     /// Deleting would lose something Git can't bring back: uncommitted edits, untracked files or ignored secrets.
     public var losesWork = false
     public var status = WorktreeStatus()
+    /// Files that exist only here: edited, never committed, or ignored by Git and irreplaceable. Relative paths.
+    public var looseFiles = [String]()
+    /// Links in other checkouts of this repository that point into this one, such as a shared .venv. They break when it goes.
+    public var linkedFrom = [String]()
     /// Every Git check passed and only a running process keeps it.
     public var overridable: Bool { inUse && blocker != nil }
 }
@@ -33,6 +37,8 @@ public struct WorktreeRemoval: Sendable {
     public let branch: String?
     public let head: String
     public let branchDeleted: Bool
+    /// Where its loose files were saved, when there were any and the person asked for it.
+    public var saved: URL? = nil
 }
 
 /// Explicit, reviewed worktree deletion. Never called by cache cleanup or scheduling.
@@ -40,7 +46,7 @@ public enum WorktreeReview {
     static let recentInterval: TimeInterval = 6 * 3600
     static let sessionInterval: TimeInterval = 24 * 3600
 
-    public static func assess(_ path: String, configuration: Configuration, activity: ActivitySnapshot, sessions: AgentSessionIndex = AgentSessionIndex(), knownBase: String? = nil, now: Date = Date()) -> WorktreeAssessment {
+    public static func assess(_ path: String, configuration: Configuration, activity: ActivitySnapshot, sessions: AgentSessionIndex = AgentSessionIndex(), knownBase: String? = nil, knownLinks: [WorktreeLink]? = nil, now: Date = Date()) -> WorktreeAssessment {
         let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
         let lastUsed = activity.isActive(url) ? now : sessions.lastUsed(url)
         func keep(_ reason: String, primary: URL? = nil, base: String = "", branch: String? = nil, head: String = "") -> WorktreeAssessment {
@@ -77,11 +83,13 @@ public enum WorktreeReview {
             let parts = path.split(separator: "/").map(String.init)
             return !parts.contains(where: installed.contains) && parts.last.map(TreeInventory.isForbidden(name:)) == true
         }.sorted()
-        var untracked = 0, deleted = 0, modified = 0
+        var untracked = 0, deleted = 0, modified = 0, loose = [String]()
         var entries = status.output.split(separator: "\0", omittingEmptySubsequences: true).map(String.init)[...]
         while let entry = entries.popFirst() {
             let code = entry.prefix(2)
             if code.first == "R" || code.first == "C" { _ = entries.popFirst() }
+            // Deleted here: there is no file to save.
+            if code.last != "D" && code != "D " { loose.append(String(entry.dropFirst(3))) }
             if code == "??" { untracked += 1 } else if code == " D" || code == "D " { deleted += 1 } else { modified += 1 }
         }
         let base = knownBase ?? baseRef(primary)
@@ -104,6 +112,11 @@ public enum WorktreeReview {
         if let time = TimeInterval(git(url, ["log", "-1", "--format=%ct"]).output.trimmingCharacters(in: .whitespacesAndNewlines)), now.timeIntervalSince1970 - time < recentInterval {
             warnings.append(String(localized: "Committed in the last 6 hours; an agent session may still be open on it."))
         }
+        let links = (knownLinks ?? Self.links(in: blocks.compactMap(location))).filter { $0.target == url.path || $0.target.hasPrefix(url.path + "/") }.filter { !$0.path.hasPrefix(url.path + "/") }.map(\.path).sorted()
+        if let first = links.first {
+            let place = first.replacingOccurrences(of: configuration.home.path, with: "~").displaySafe
+            warnings.append(links.count == 1 ? String(localized: "\(place) links to files in this worktree. The link stops working.") : String(localized: "\(links.count) links in other checkouts, such as \(place), point into this worktree. They stop working."))
+        }
         // Commits on a remote branch are safe on the server too, even when not merged yet. Local refs only: no fetch.
         let notPushed = unmerged.count == 0 ? 0 : Int(git(primary, ["rev-list", "--count", head, "--not", "--remotes", unmerged.ref]).output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? unmerged.count
         let names = holders.joined(separator: ", ")
@@ -116,8 +129,56 @@ public enum WorktreeReview {
         let blocker = !inUse ? nil : holders.isEmpty ? String(localized: "Keep: used by a running process.") : String(localized: "Keep: open in \(names).")
         return WorktreeAssessment(primary: primary, base: base, branch: branch, head: head, blocker: blocker, warnings: warnings, lastUsed: lastUsed, fingerprint: "\(head):\(digest)", unmerged: unmerged.count, clean: status.output.isEmpty,
                                   holders: holders, inUse: inUse, losesWork: modified > 0 || untracked > 0 || !sensitive.isEmpty,
-                                  status: WorktreeStatus(unmerged: unmerged.count, notPushed: notPushed, uncommitted: modified + untracked, onlyCopies: sensitive.count))
+                                  status: WorktreeStatus(unmerged: unmerged.count, notPushed: notPushed, uncommitted: modified + untracked, onlyCopies: sensitive.count),
+                                  looseFiles: loose + sensitive, linkedFrom: links)
     }
+
+    /// A symbolic link in one checkout: where it lies and what it reaches.
+    public struct WorktreeLink: Sendable { let path: String, target: String }
+    /// Links near the top of each checkout. Shared environments and settings lie there (backend/.venv, node_modules, .env).
+    static func links(in checkouts: [URL], depth: Int = 3) -> [WorktreeLink] {
+        let skipped: Set<String> = [".git", "node_modules", ".venv", "venv", "Pods", ".build", "target", "DerivedData", "vendor", "dist", "build"]
+        func read(_ folder: String, _ level: Int) -> [WorktreeLink] {
+            let fd = open(folder, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+            guard fd >= 0 else { return [] }
+            let entries = bulkEntries(fd).entries; close(fd)
+            return entries.flatMap { entry -> [WorktreeLink] in
+                let path = folder + "/" + entry.name
+                if entry.isSymlink { return [WorktreeLink(path: path, target: URL(fileURLWithPath: path).resolvingSymlinksInPath().path)] }
+                return entry.isDirectory && level < depth && !skipped.contains(entry.name) ? read(path, level + 1) : []
+            }
+        }
+        return parallelMap(checkouts) { read($0.path, 0) }.flatMap { $0 }
+    }
+    /// Copies the files that exist only here to a new folder inside `folder`, and checks each copy.
+    /// Throws when any of them can't be saved, so the caller keeps the worktree.
+    @discardableResult static func save(_ files: [String], of worktree: URL, in folder: URL, now: Date = Date()) throws -> URL? {
+        guard !files.isEmpty else { return nil }
+        let manager = FileManager.default
+        let day = now.formatted(.iso8601.year().month().day())
+        var target = folder.appendingPathComponent("\(worktree.lastPathComponent) \(day)", isDirectory: true), number = 2
+        while manager.fileExists(atPath: target.path) { target = folder.appendingPathComponent("\(worktree.lastPathComponent) \(day) \(number)", isDirectory: true); number += 1 }
+        // Readable by this person only.
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        for file in files {
+            let source = worktree.appendingPathComponent(file), copy = target.appendingPathComponent(file)
+            guard copy.standardizedFileURL.path.hasPrefix(target.standardizedFileURL.path + "/") else { throw StewardError.blocked(String(localized: "\(file.displaySafe) could not be saved, so the worktree was kept.")) }
+            // Saved already with the folder it's in.
+            if manager.fileExists(atPath: copy.path) { continue }
+            do {
+                try manager.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try manager.copyItem(at: source, to: copy)
+            } catch { throw StewardError.blocked(String(localized: "\(file.displaySafe) could not be saved, so the worktree was kept.")) }
+            var isFolder: ObjCBool = false
+            // An untracked nested repository is listed as one folder; copyItem either copied all of it or threw.
+            if manager.fileExists(atPath: source.path, isDirectory: &isFolder), !isFolder.boolValue, !manager.contentsEqual(atPath: source.path, andPath: copy.path) {
+                throw StewardError.blocked(String(localized: "\(file.displaySafe) could not be saved, so the worktree was kept."))
+            }
+        }
+        return target
+    }
+    /// Where loose files of deleted worktrees are saved. Not in Documents: iCloud Drive can upload that folder, and these can be .env files and keys.
+    public static func savedFilesFolder(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL { home.appendingPathComponent("Artifloam Saved Files", isDirectory: true) }
 
     /// The repository's default branch, falling back to the primary checkout.
     static func baseRef(_ primary: URL) -> String {
@@ -146,13 +207,14 @@ public enum WorktreeReview {
     }
     /// Deletes several worktrees, rechecking each against process evidence at most 5 seconds old.
     /// `progress` gets (worktrees done, the one just handled); `shouldStop` is asked before each. Stopping leaves the rest untouched.
-    public static func delete(_ findings: [Finding], configuration: Configuration, progress: ((Int, String) -> Void)? = nil, shouldStop: () -> Bool = { false }) -> [Result<WorktreeRemoval, Error>] {
+    /// `savingTo`: files that exist only in a worktree are copied there first. When that fails, the worktree stays.
+    public static func delete(_ findings: [Finding], configuration: Configuration, savingTo: URL? = nil, progress: ((Int, String) -> Void)? = nil, shouldStop: () -> Bool = { false }) -> [Result<WorktreeRemoval, Error>] {
         var activity = ActivitySnapshot.capture(), taken = Date()
         var results = [Result<WorktreeRemoval, Error>]()
         for finding in findings {
             if shouldStop() { break }
             if Date().timeIntervalSince(taken) > 5 { activity = .capture(); taken = Date() }
-            results.append(Result { [activity] in try delete(finding, configuration: configuration, activity: activity, allowInUse: finding.hold == .inUse, remove: gitRemove) })
+            results.append(Result { [activity] in try delete(finding, configuration: configuration, activity: activity, allowInUse: finding.hold == .inUse, savingTo: savingTo, remove: gitRemove) })
             progress?(results.count, finding.title)
         }
         return results
@@ -163,10 +225,11 @@ public enum WorktreeReview {
         let result = git(primary, ["worktree", "remove"] + (force ? ["--force"] : []) + [worktree.path])
         guard result.code == 0 else { throw StewardError.blocked(String(localized: "Git could not delete the worktree: \(result.error.trimmingCharacters(in: .whitespacesAndNewlines))")) }
     }
-    static func delete(_ finding: Finding, configuration: Configuration, activity: ActivitySnapshot, sessions: AgentSessionIndex? = nil, allowInUse: Bool = false, remove: (URL, URL, Bool) throws -> Void) throws -> WorktreeRemoval {
+    static func delete(_ finding: Finding, configuration: Configuration, activity: ActivitySnapshot, sessions: AgentSessionIndex? = nil, allowInUse: Bool = false, savingTo: URL? = nil, remove: (URL, URL, Bool) throws -> Void) throws -> WorktreeRemoval {
         let assessment = try validate(finding, configuration: configuration, activity: activity, sessions: sessions, allowInUse: allowInUse)
         guard let primary = assessment.primary else { throw StewardError.blocked(String(localized: "Cannot find the primary checkout.")) }
         let source = URL(fileURLWithPath: finding.path)
+        let saved = try savingTo.flatMap { try save(assessment.looseFiles, of: source, in: $0) }
         try remove(source, primary, !assessment.clean)
         _ = git(primary, ["worktree", "prune"])
         var branchDeleted = false
@@ -176,7 +239,7 @@ public enum WorktreeReview {
             if tip == assessment.head { branchDeleted = git(primary, ["branch", "-D", branch]).code == 0 }
         }
         removeEmptyParent(of: source, configuration: configuration)
-        return WorktreeRemoval(branch: assessment.branch, head: assessment.head, branchDeleted: branchDeleted)
+        return WorktreeRemoval(branch: assessment.branch, head: assessment.head, branchDeleted: branchDeleted, saved: saved)
     }
 
     /// Removes a session folder left empty, such as `project-sessions/` or a Codex `worktrees/<id>/`.

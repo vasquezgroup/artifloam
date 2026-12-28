@@ -27,7 +27,9 @@ public enum ReviewedTrash {
         return ("\(value.st_dev):\(value.st_ino):\(value.st_gen):\(value.st_size):\(value.st_mtimespec.tv_sec):\(value.st_mtimespec.tv_nsec):\(value.st_ctimespec.tv_sec):\(value.st_ctimespec.tv_nsec)", kind == S_IFDIR)
     }
     static let credentialFolders: Set<String> = [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config", ".password-store", ".gcloud", ".trash"]
-    static func allowed(_ url: URL, home: URL, allowApplication: Bool, allowLeftover: Bool = false) -> Bool {
+    static func allowed(_ url: URL, home: URL, allowApplication: Bool, allowLeftover: Bool = false, developer: DeveloperInventory? = nil) -> Bool {
+        // Conversations, models and emulators lie in folders that are protected otherwise: only their exact shapes, and nothing else.
+        if let developer { return developer.valid(url) }
         var path = url.standardizedFileURL.path, homePath = home.standardizedFileURL.resolvingSymlinksInPath().path
         // A selected symlink ancestor must not redirect the reviewed operation.
         guard url.deletingLastPathComponent().standardizedFileURL.path == url.deletingLastPathComponent().resolvingSymlinksInPath().path else { return false }
@@ -67,12 +69,12 @@ public enum ReviewedTrash {
         if path.hasPrefix("/volumes/") { return path.split(separator: "/").count > 2 && !path.contains("/.trashes/") }
         return false
     }
-    public static func review(_ urls: [URL], home: URL = FileManager.default.homeDirectoryForCurrentUser, allowApplications: Bool = false, allowLeftovers: Bool = false) throws -> [TrashCandidate] {
+    public static func review(_ urls: [URL], home: URL = FileManager.default.homeDirectoryForCurrentUser, allowApplications: Bool = false, allowLeftovers: Bool = false, developer: DeveloperInventory? = nil) throws -> [TrashCandidate] {
         let unique = Array(Set(urls.map { $0.standardizedFileURL })).sorted { $0.path < $1.path }
         guard !unique.isEmpty else { throw StewardError.blocked(String(localized: "Select an item first.")) }
         var result = [TrashCandidate]()
         for url in unique {
-            guard allowed(url, home: home, allowApplication: allowApplications, allowLeftover: allowLeftovers) else { throw StewardError.blocked(String(localized: "\(url.lastPathComponent) is a protected location. Use Finder or the app’s own management tools.")) }
+            guard allowed(url, home: home, allowApplication: allowApplications, allowLeftover: allowLeftovers, developer: developer) else { throw StewardError.blocked(String(localized: "\(url.lastPathComponent) is a protected location. Use Finder or the app’s own management tools.")) }
             if result.contains(where: { url.path.hasPrefix($0.url.path + "/") }) { continue }
             let (identity, directory) = try fingerprint(url)
             result.append(TrashCandidate(url: url, isDirectory: directory, cloud: StorageMapper.cloudStatus(url, flags: 0, home: home), identity: identity))
@@ -87,9 +89,12 @@ public enum ReviewedTrash {
     }
     /// `progress` gets (items done, bytes moved so far, current item) after each item; `shouldStop` is asked before each one.
     /// Stopping returns the outcomes so far; items not reached stay where they are.
-    public static func move(_ candidates: [TrashCandidate], home: URL = FileManager.default.homeDirectoryForCurrentUser, allowApplications: Bool = false, allowLeftovers: Bool = false, duplicateGroups: [DuplicateGroup] = [],
+    public static func move(_ candidates: [TrashCandidate], home: URL = FileManager.default.homeDirectoryForCurrentUser, allowApplications: Bool = false, allowLeftovers: Bool = false, duplicateGroups: [DuplicateGroup] = [], developer: DeveloperInventory? = nil,
                             progress: (@Sendable (Int, UInt64, String) -> Void)? = nil, shouldStop: @Sendable () -> Bool = { false }) -> [TrashOutcome] {
-        let results = move(candidates, home: home, allowApplications: allowApplications, allowLeftovers: allowLeftovers, duplicateGroups: duplicateGroups, progress: progress, shouldStop: shouldStop) { url in
+        // Reviewed a while ago: a conversation may have been picked up again, or an emulator started.
+        let activity = developer == nil ? nil : ActivitySnapshot.capture()
+        let results = move(candidates, home: home, allowApplications: allowApplications, allowLeftovers: allowLeftovers, duplicateGroups: duplicateGroups, developer: developer, progress: progress, shouldStop: shouldStop) { url in
+            if let developer, let activity, developer.busy(url, activity: activity) { throw StewardError.blocked(String(localized: "In use right now, so it was kept.")) }
             let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleURL)
             guard !running.contains(where: { $0.path == url.path || $0.path.hasPrefix(url.path + "/") || url.path.hasPrefix($0.path + "/") }) else { throw StewardError.blocked(String(localized: "A selected item is used by a running app. Quit it yourself and review again.")) }
             try FileManager.default.removeItem(at: url)
@@ -111,13 +116,14 @@ public enum ReviewedTrash {
             try? FileManager.default.removeItem(at: file)
         }
     }
-    static func move(_ candidates: [TrashCandidate], home: URL, allowApplications: Bool = false, allowLeftovers: Bool = false, duplicateGroups: [DuplicateGroup] = [],
+    static func move(_ candidates: [TrashCandidate], home: URL, allowApplications: Bool = false, allowLeftovers: Bool = false, duplicateGroups: [DuplicateGroup] = [], developer: DeveloperInventory? = nil,
                      progress: ((Int, UInt64, String) -> Void)? = nil, shouldStop: () -> Bool = { false }, operation: (URL) throws -> String?) -> [TrashOutcome] {
         var outcomes = [TrashOutcome](), moved: UInt64 = 0
         for candidate in candidates {
             if shouldStop() { break }
             // Folders count as 0 bytes here: walking them for a size would slow the move down.
-            let size = candidate.isDirectory ? 0 : UInt64((try? candidate.url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0)
+            // Only what nothing else shares, so the total never promises more than the disk gets back.
+            let size = candidate.isDirectory && developer == nil ? 0 : SharedSpace.freeableBytes(candidate.url)
             do {
                 // Review can stay open while a kept copy changes. Recheck immediately before every move,
                 // excluding every chosen path from the copies we rely on keeping.
@@ -126,7 +132,7 @@ public enum ReviewedTrash {
                     let safe = try DuplicateFinder.stillSafeToTrash(candidates.map { $0.url.path }, in: groups)
                     guard safe.paths.contains(candidate.url.path) else { throw StewardError.blocked(String(localized: "The duplicate or the copy being kept changed. Scan again.")) }
                 }
-                guard allowed(candidate.url, home: home, allowApplication: allowApplications, allowLeftover: allowLeftovers), try fingerprint(candidate.url).0 == candidate.identity else { throw StewardError.blocked(String(localized: "Item changed since review. Refresh and review again.")) }
+                guard allowed(candidate.url, home: home, allowApplication: allowApplications, allowLeftover: allowLeftovers, developer: developer), try fingerprint(candidate.url).0 == candidate.identity else { throw StewardError.blocked(String(localized: "Item changed since review. Refresh and review again.")) }
                 let destination = try operation(candidate.url)
                 moved += size
                 outcomes.append(TrashOutcome(path: candidate.url.path, trashPath: destination, error: nil))

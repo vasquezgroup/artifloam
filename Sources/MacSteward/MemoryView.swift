@@ -132,7 +132,9 @@ struct MemoryView: View {
     @ObservedObject var monitor: MemoryMonitor
     var compact = false
     var openWindow: (() -> Void)?
-    /// Login items count for the score and the startup card; nil until scanned.
+    /// The one health score, the same as on Overview and in the menu bar.
+    var health: MacHealth?
+    /// Login items count for the startup card; nil until scanned.
     var loginItems: Int?
     var reviewStartup: (() -> Void)?
     @State private var confirmingQuit = false
@@ -151,7 +153,7 @@ struct MemoryView: View {
                 Button { Task { await monitor.refresh() } } label: { Image(systemName: "arrow.clockwise") }.help("Refresh memory readings").accessibilityLabel("Refresh memory readings")
             }
             if let reading = monitor.reading {
-                let verdict = MemoryVerdict.evaluate(pressure: reading.pressure, swap: reading.swap, total: reading.total, loginItems: loginItems, load: reading.load)
+                let verdict = MemoryVerdict.evaluate(pressure: reading.pressure, swap: reading.swap, total: reading.total, load: reading.load)
                 let suggested = MemoryVerdict.suggestions(reading.apps, recentlyUsed: monitor.recentlyUsed, canQuit: monitor.canQuit)
                 hero(reading, verdict, suggested)
                 progressRow(verdict)
@@ -209,13 +211,13 @@ struct MemoryView: View {
         return HStack(alignment: .center, spacing: 22) {
             ZStack {
                 Circle().stroke(.white.opacity(0.08), lineWidth: 9)
-                Circle().trim(from: 0, to: CGFloat(verdict.score) / 100).stroke(color, style: StrokeStyle(lineWidth: 9, lineCap: .round)).rotationEffect(.degrees(-90))
+                Circle().trim(from: 0, to: CGFloat(health?.score ?? 0) / 100).stroke(color, style: StrokeStyle(lineWidth: 9, lineCap: .round)).rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
-                    Text("\(verdict.score)").stewardFont(.title2, weight: .semibold).monospacedDigit().contentTransition(.numericText())
+                    Text(health.map { "\($0.score)" } ?? "–").stewardFont(.title2, weight: .semibold).monospacedDigit().contentTransition(.numericText())
                     Text("health").stewardFont(.caption).foregroundStyle(.secondary)
                 }
-            }.frame(width: 84, height: 84).animation(.smooth, value: verdict.score)
-            .help("Health starts at 100. Memory pressure lowers it most, then a processor that stays overloaded, then a large swap, then many apps opening at login.")
+            }.frame(width: 84, height: 84).animation(.smooth, value: health?.score)
+            .help(health?.issues.isEmpty == false ? health!.issues.map(\.title).joined(separator: "\n") : String(localized: "Everything looks fine"))
             VStack(alignment: .leading, spacing: 8) {
                 Text(headline).stewardFont(.title3, weight: .semibold)
                 Text(detail).stewardFont(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

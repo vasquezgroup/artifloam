@@ -19,6 +19,15 @@ final class MacHealthTests: XCTestCase {
         XCTAssertEqual(health.score, 100 - 15 - 12 - 6); XCTAssertEqual(health.level, "Struggling")
         XCTAssertEqual(health.issues.last?.fix, .quit(pid: 7)); XCTAssertEqual(health.issues.last?.title, "Claude is busy for 8 min")
     }
+    func testAnOverloadedProcessorLowersTheOneScore() {
+        var input = MacHealthInput(); input.diskFree = 200 * gb; input.diskTotal = 1000 * gb
+        input.busyApp = .init(pid: 7, name: "Claude", percent: 120, seconds: 480)
+        input.load = CPULoad(oneMinute: 180, fiveMinutes: 170, cores: 12, busiest: ["swift-frontend"])
+        let health = MacHealth.evaluate(input)
+        XCTAssertEqual(health.score, 65); XCTAssertEqual(health.issues.map(\.kind), [.cpu], "one processor problem, not two")
+        input.load = CPULoad(oneMinute: 180, fiveMinutes: 3, cores: 12)
+        XCTAssertEqual(MacHealth.evaluate(input).issues.first?.title, "Claude is busy for 8 min", "a short burst doesn't count")
+    }
     func testFrozenAppsAndIgnoredQuitOfferForceQuit() {
         var input = MacHealthInput(); input.diskFree = 200 * gb; input.diskTotal = 1000 * gb
         input.busyApp = .init(pid: 9, name: "Artifloam", percent: 99, seconds: 700)

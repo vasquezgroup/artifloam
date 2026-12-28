@@ -37,9 +37,9 @@ final class MemoryAuditTests: XCTestCase {
     }
     func testVerdictAndSuggestions() {
         let gb: UInt64 = 1 << 30
-        XCTAssertEqual(MemoryVerdict.evaluate(pressure: .normal, swap: 0, total: 32 * gb, loginItems: 2), MemoryVerdict(state: .fine, score: 100))
-        XCTAssertEqual(MemoryVerdict.evaluate(pressure: .normal, swap: 10 * gb, total: 32 * gb, loginItems: 6), MemoryVerdict(state: .busy, score: 85))
-        XCTAssertEqual(MemoryVerdict.evaluate(pressure: .critical, swap: 20 * gb, total: 32 * gb, loginItems: 12).state, .tight)
+        XCTAssertEqual(MemoryVerdict.evaluate(pressure: .normal, swap: 0, total: 32 * gb), MemoryVerdict(state: .fine))
+        XCTAssertEqual(MemoryVerdict.evaluate(pressure: .normal, swap: 10 * gb, total: 32 * gb), MemoryVerdict(state: .busy))
+        XCTAssertEqual(MemoryVerdict.evaluate(pressure: .critical, swap: 20 * gb, total: 32 * gb).state, .tight)
         let rows = [(1, 5 * gb), (2, 4 * gb), (3, 3 * gb), (4, 2 * gb), (5, 100 << 20)].map { MemoryAppUsage(app: MemoryAppDescriptor(pid: Int32($0.0), name: "", bundlePath: ""), bytes: $0.1, processCount: 1) }
         XCTAssertEqual(MemoryVerdict.suggestions(rows, recentlyUsed: [2], canQuit: { $0.id != 3 }).map(\.id), [1, 4])
     }
@@ -47,13 +47,13 @@ final class MemoryAuditTests: XCTestCase {
         let gb: UInt64 = 1 << 30
         let ps = " 98.0 /Applications/Android Studio.app/Contents/MacOS/studio\n 450.5 /Users/a/Library/Android/sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64\n 60.0 /usr/libexec/Helper\n 70.0 /usr/libexec/Helper\n  0.5 /bin/zsh\n garbage\n"
         XCTAssertEqual(CPULoad.busiest(ps: ps), ["qemu-system-aarch64", "Helper", "studio"])
-        let calm = MemoryVerdict.evaluate(pressure: .normal, swap: 0, total: 32 * gb, loginItems: 2, load: CPULoad(oneMinute: 3, fiveMinutes: 4, cores: 12))
-        let busy = MemoryVerdict.evaluate(pressure: .normal, swap: 0, total: 32 * gb, loginItems: 2, load: CPULoad(oneMinute: 300, fiveMinutes: 250, cores: 12, busiest: CPULoad.busiest(ps: ps)))
-        XCTAssertEqual(calm.state, .fine); XCTAssertEqual(calm.score, 100); XCTAssertFalse(calm.cpuOverloaded)
-        XCTAssertLessThan(busy.score, calm.score); XCTAssertNotEqual(busy.state, .fine)
+        let calm = MemoryVerdict.evaluate(pressure: .normal, swap: 0, total: 32 * gb, load: CPULoad(oneMinute: 3, fiveMinutes: 4, cores: 12))
+        let busy = MemoryVerdict.evaluate(pressure: .normal, swap: 0, total: 32 * gb, load: CPULoad(oneMinute: 300, fiveMinutes: 250, cores: 12, busiest: CPULoad.busiest(ps: ps)))
+        XCTAssertEqual(calm.state, .fine); XCTAssertFalse(calm.cpuOverloaded)
+        XCTAssertNotEqual(busy.state, .fine)
         XCTAssertEqual(busy.busiest, ["qemu-system-aarch64", "Helper", "studio"])
         // A one-minute spike alone isn't "staying" overloaded.
-        XCTAssertFalse(MemoryVerdict.evaluate(pressure: .normal, swap: 0, total: 32 * gb, loginItems: 0, load: CPULoad(oneMinute: 80, fiveMinutes: 6, cores: 12)).cpuOverloaded)
+        XCTAssertFalse(MemoryVerdict.evaluate(pressure: .normal, swap: 0, total: 32 * gb, load: CPULoad(oneMinute: 80, fiveMinutes: 6, cores: 12)).cpuOverloaded)
     }
     func testRestartIsSuggestedForLargeSwapAfterDaysOn() {
         let gb: UInt64 = 1 << 30, day: TimeInterval = 86_400

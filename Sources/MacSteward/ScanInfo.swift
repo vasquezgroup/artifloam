@@ -1,21 +1,42 @@
 import SwiftUI
 
-/// Which Tools-page tools each page's Scan button runs. Shown as a quiet line above the Scan button;
+/// Which tools each page's Scan button runs. Shown as a quiet line above the Scan button;
 /// clicking it opens a popover (the macOS pattern for supplementary help, unlike a modal sheet).
 enum ScanInfo {
+    struct Tool: Identifiable {
+        /// The English identifier: navigation, artwork and `sectionTitle` go by it.
+        let id: String; let icon: String; let detail: String
+        var title: String { sectionTitle(id) }
+    }
+    static let catalog = [
+        Tool(id: "Junk cleanup", icon: "sparkles", detail: String(localized: "Find old, regenerable caches and recognised diagnostic logs.")),
+        Tool(id: "Worktrees", icon: "arrow.triangle.branch", detail: String(localized: "See which Claude Code and Codex checkouts are in use. Delete finished, merged ones.")),
+        Tool(id: "Conversations", icon: "bubble.left.and.bubble.right", detail: String(localized: "Saved Claude Code and Codex conversations by project. Only the project, size and date are read.")),
+        Tool(id: "AI models", icon: "cpu", detail: String(localized: "Downloaded models from Ollama, LM Studio, Jan and Hugging Face, and loose model files.")),
+        Tool(id: "Emulators", icon: "candybarphone", detail: String(localized: "Android emulators with the apps and data inside.")),
+        Tool(id: "Duplicates", icon: "square.on.square", detail: String(localized: "Find exact copies across your home folder by content. Keep one, delete the rest.")),
+        Tool(id: "Memory", icon: "memorychip", detail: String(localized: "Live pressure, swap and app footprints. Release RAM by quitting apps you choose.")),
+        Tool(id: "Space Map", icon: "magnifyingglass", detail: String(localized: "Explore the folders and large files taking up space on your Mac.")),
+        Tool(id: "Large & old files", icon: "doc.text.magnifyingglass", detail: String(localized: "Find large files and older downloads. Review sizes and dates before deleting your selection.")),
+        Tool(id: "Leftovers", icon: "shippingbox", detail: String(localized: "Find support files, caches and settings left by apps you already deleted.")),
+        Tool(id: "Browser data", icon: "globe", detail: String(localized: "Caches and website data per browser and profile. Group by browser or by website.")),
+        Tool(id: "Trash bins", icon: "trash", detail: String(localized: "See how much the Trash holds on your Mac and drives, then empty it.")),
+        Tool(id: "System", icon: "checkmark.shield", detail: String(localized: "See what protects your Mac and what runs on it."))
+    ]
     /// Sidebar pages and the tools their Scan runs, in sidebar order. Keep in step with the Scan button in MainView.
     static let pages: [(page: String, tools: [String])] = [
         ("Overview", ["Junk cleanup", "Worktrees", "Duplicates", "Leftovers", "System", "Memory"]),
-        ("Cleanup", ["Junk cleanup", "Worktrees"]),
+        ("Cleanup", ["Junk cleanup"]),
         ("My Clutter", ["Duplicates", "Large & old files"]),
         ("Applications", ["Leftovers"]),
+        ("Developer", ["Worktrees", "Conversations", "AI models", "Emulators"]),
         ("Browsers", ["Browser data"]),
         ("Space Map", ["Space Map"]),
         ("Photos", ["Photos"]),
     ]
     /// Pages reached from inside a module run a single tool.
     static func tools(for section: String) -> [String] {
-        pages.first { $0.page == section }?.tools ?? [section == "System" ? "System" : section == "Duplicates" ? "Duplicates" : section == "Worktrees" ? "Worktrees" : "Junk cleanup"]
+        pages.first { $0.page == section }?.tools ?? [catalog.contains { $0.id == section } ? section : "Junk cleanup"]
     }
     static func line(for section: String) -> String {
         let names = tools(for: section)
@@ -63,7 +84,7 @@ struct ScanInfoButton: View {
     }
 
     private var details: some View {
-        let tools = ScanInfo.tools(for: section).compactMap { name in ToolsView.catalog.first { $0.id == name } }
+        let tools = ScanInfo.tools(for: section).compactMap { name in ScanInfo.catalog.first { $0.id == name } }
         let elsewhere = ScanInfo.elsewhere(for: section)
         return VStack(alignment: .leading, spacing: 14) {
             Text(section == "Overview" ? "Overview runs every main check" : "What \(sectionTitle(section)) scans").stewardFont(.headline, weight: .semibold)

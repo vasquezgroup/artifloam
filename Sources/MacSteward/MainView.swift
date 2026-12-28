@@ -22,7 +22,6 @@ struct MainView: View {
     @State private var trashTicked = false
     @State private var duplicateTrash: TrashRequest?
     @State private var worktreeSection = "Finished"
-    @State private var clutterTab = "Duplicates"
     /// After a Cleanup scan the summary tiles show first; Review opens the detailed list.
     @State private var cleanupReviewing = false
     /// What Run on the Overview summary includes. Only the safe parts start ticked.
@@ -33,8 +32,8 @@ struct MainView: View {
     @State private var runQuitApps = false
     /// A module opened from an Overview tile; Back returns to the tiles without leaving Overview.
     @State private var overviewDetail: String?
-    @State private var performanceTab = "Memory"
-    @State private var applicationsTab = "Uninstaller"
+    @State private var runDeveloper = true
+    private func tab(_ page: String) -> Binding<String> { Binding(get: { m.tabs[page] ?? "" }, set: { m.tabs[page] = $0 }) }
     @State private var windowPointer: CGPoint?
     @State private var availableWidth: CGFloat = 1160
     @State private var stageControlsHeight: CGFloat = 0
@@ -47,13 +46,12 @@ struct MainView: View {
         switch section {
         case "Cleanup": return .cleanup
         case "Trash bins": return .trash
-        case "System": return .system
-        case "Duplicates", "My Clutter": return .files
-        case "Applications": return .system
+        case "My Clutter": return .files
+        case "Applications", "Performance": return .system
         case "iPhone": return .iphone
         case "Photos": return .photos
         case "Browsers", "Browser data": return .browsers
-        case "Worktrees": return .worktrees
+        case "Developer", "Worktrees", "Conversations", "AI models", "Emulators": return .worktrees
         case "Space Map": return .space
         default: return .care
         }
@@ -63,14 +61,11 @@ struct MainView: View {
     private func isIntroPage(_ section: String) -> Bool {
         if m.scanning { return true }
         switch section {
-        case "Overview", "Cleanup", "Worktrees": return m.report == nil
+        case "Overview": return m.report == nil
+        case "Cleanup": return !m.scanned("Cleanup")
+        case "Developer", "Worktrees": return !m.scanned("Developer")
         // Each page stays on its stage while its own tool runs, so every scan looks like the Overview scan.
-        case "System": return m.checks.isEmpty || m.checking
-        case "Duplicates": return !m.duplicateChecked || m.checking
-        case "My Clutter": return (!m.duplicateChecked && m.largeFiles.report == nil) || m.checking || m.largeFiles.task != nil
-        case "Applications": return m.leftovers.items == nil || m.leftovers.busy
-        case "Login & background items": return !m.startup.checked || m.startup.scanning
-        case "Leftovers": return m.leftovers.items == nil || m.leftovers.items?.isEmpty == true || m.leftovers.busy
+        case "My Clutter": return (!m.duplicateChecked && !m.duplicateSearching && m.largeFiles.report == nil) || m.checking || m.largeFiles.task != nil
         case "Browsers": return m.browsers.reports == nil || m.browsers.busy
         // Nothing to show means the start screen's big artwork, saying so, rather than an empty results page.
         case "Trash bins": return m.trashBins.report == nil || m.trashBins.report?.items == 0 || m.trashBins.scanning
@@ -84,8 +79,6 @@ struct MainView: View {
         guard isIntro, !m.scanning else { return false }
         if m.health.fixing != nil { return true }
         switch m.section {
-        case "Applications", "Leftovers": return m.leftovers.busy
-        case "Login & background items": return m.startup.scanning
         case "Browsers": return m.browsers.busy
         case "Trash bins": return m.trashBins.scanning
         case "My Clutter": return m.checking || m.largeFiles.task != nil
@@ -99,8 +92,6 @@ struct MainView: View {
     private func stopTool() {
         if m.health.fixing != nil { m.health.stopFixing(); return }
         switch m.section {
-        case "Applications", "Leftovers": m.leftovers.stop()
-        case "Login & background items": m.startup.stop()
         case "Browsers": m.browsers.stop()
         case "Trash bins": m.trashBins.stop()
         case "My Clutter": m.stopChecks(); m.largeFiles.cancel()
@@ -112,9 +103,6 @@ struct MainView: View {
     private var toolProgressText: String {
         if let fixing = m.health.fixing { return fixing.detail }
         switch m.section {
-        case "Applications": return String(localized: "Finding unused apps and what removed apps left behind…")
-        case "Leftovers": return String(localized: "Comparing Library folders with the apps you have…")
-        case "Login & background items": return String(localized: "Reading what starts with your Mac…")
         case "Browsers": return String(localized: "Measuring caches and website data for each browser…")
         case "Trash bins": return String(localized: "Asking Finder what the Trash holds…")
         case "iPhone": return String(localized: "Asking your iPhone for its apps. Keep it unlocked.")
@@ -171,7 +159,7 @@ struct MainView: View {
         .background { WindowPointerReader(enabled: isStage && !m.scanning && !reduceMotion) { windowPointer = $0 } }
         .modifier(StewardClearWindowBackground())
         .background(StewardWindowAppearance())
-        .overlay { StewardWindowResizeSurface(bottomInset: isStage ? 72 : 0, actionHorizontalOffset: navigationWidth / 2, topTrailingClearance: !focusedScan && m.cleaning == nil ? 250 * textScale : 0) }
+        .overlay { StewardWindowResizeSurface(bottomInset: isStage ? 72 : 0, actionHorizontalOffset: navigationWidth / 2, topTrailingClearance: !focusedScan && m.cleaning == nil && m.updates.available != nil ? 250 * textScale : 0) }
         .overlay(alignment: .bottom) {
             if isStage {
                 stageControls.modifier(WelcomeHidden()).padding(.leading, navigationWidth).background {
@@ -194,7 +182,7 @@ struct MainView: View {
         }
         .onChange(of: focusedScan) { _, _ in windowPointer = nil }
         .onChange(of: isStage) { _, _ in windowPointer = nil }
-        .onChange(of: m.scanning) { _, scanning in if scanning { storageMap.cancel(); cleanupReviewing = false; runCleanup = true; runDuplicates = false; runBrowsers = false; runLeftovers = false; runQuitApps = false } }
+        .onChange(of: m.scanning) { _, scanning in if scanning { storageMap.cancel(); cleanupReviewing = false; runCleanup = true; runDeveloper = true; runDuplicates = false; runBrowsers = false; runLeftovers = false; runQuitApps = false } }
         // Also at launch: the window can open straight on Photos or iPhone, and they look for devices.
         .onChange(of: m.section, initial: true) { _, section in
             // Coming back from a page opened inside Overview's detail returns to that detail.
@@ -227,6 +215,10 @@ struct MainView: View {
         return nil
     }
     private var stageProgressText: String {
+        // What was found says more than how many checks ran.
+        if m.scanning, let status = m.scanProgress, status.foundBytes > 0 {
+            return String(localized: "\(Int((status.fraction ?? 0) * 100))% · \(formattedBytes(status.foundBytes)) found so far")
+        }
         if m.scanning, let status = m.scanProgress, let total = status.total {
             return String(localized: "\(Int((status.fraction ?? 0) * 100))% · \(status.completed) of \(total) checks · \(status.remaining ?? 0) remaining")
         }
@@ -242,8 +234,6 @@ struct MainView: View {
         if isSummary { return String(localized: "Run", comment: "Button: clean what is ticked on the scan summary") }
         switch m.section {
         case "Worktrees": return String(localized: "Inspect", comment: "Button: inspect Git worktrees")
-        case "Duplicates": return String(localized: "Compare", comment: "Button: compare files to find duplicates")
-        case "System": return String(localized: "Check", comment: "Button: check this Mac's settings")
         case "iPhone": return String(localized: "Read", comment: "Button: read the list of apps from the chosen iPhone")
         default: return String(localized: "Scan", comment: "Button: start a scan")
         }
@@ -253,7 +243,7 @@ struct MainView: View {
             // Same line as On-device, so the health readout never adds height under the artwork.
             HStack(spacing: 10) {
                 if m.section == "Overview", !m.scanning, !isSummary, let health = m.health.health {
-                    let line = health.issues.isEmpty && m.memory.freedThisMonth > 0 ? String(localized: "Mac health \(health.score) · Level \(health.level) · \(formattedBytes(m.memory.freedThisMonth)) freed this month") : String(localized: "Mac health \(health.score) · Level \(health.level)")
+                    let line = health.issues.isEmpty && m.memory.freedThisMonth > 0 ? String(localized: "Mac health \(health.score) · Level \(health.level) · \(formattedBytes(m.memory.freedThisMonth)) of memory freed this month") : String(localized: "Mac health \(health.score) · Level \(health.level)")
                     Label(line, systemImage: "heart.fill")
                         .stewardFont(.caption).foregroundStyle(health.issues.isEmpty ? Color.mint.opacity(0.85) : Color.orange.opacity(0.9))
                         .contentTransition(.numericText()).animation(.easeOut, value: health.score)
@@ -273,7 +263,7 @@ struct MainView: View {
             // Hidden while a scan runs, so it never pushes the progress labels into the artwork.
             if !(stageWorking || storageMap.busy || m.busy || isSummary) { FullDiskAccessBanner().frame(maxWidth: 760) }
             OrbAction(title: orbTitle,
-                      icon: isMapStage ? (storageMap.busy ? "stop.fill" : "magnifyingglass") : stageWorking ? "stop.fill" : isSummary ? "sparkles" : m.section == "System" ? "checkmark.shield" : m.section == "Duplicates" ? "square.on.square" : m.section == "iPhone" ? "iphone" : "magnifyingglass", accent: theme.vivid,
+                      icon: isMapStage ? (storageMap.busy ? "stop.fill" : "magnifyingglass") : stageWorking ? "stop.fill" : isSummary ? "sparkles"  : m.section == "iPhone" ? "iphone" : "magnifyingglass", accent: theme.vivid,
                       // A running scan can always be stopped; only other busy work disables the orb.
                       disabled: isMapStage ? (!storageMap.busy && !storageMap.canStart) : !stageWorking && (m.busy || m.waitingForCancelledScan || (m.section == "iPhone" && !m.iphone.canRead)), showingProgress: stageWorking || storageMap.busy || m.busy, progress: stageProgress) {
                 if isMapStage { if storageMap.busy { storageMap.cancel() } else { m.withFullDisk { storageMap.map() } } }
@@ -281,28 +271,17 @@ struct MainView: View {
                 else if toolRunning { stopTool() }
                 // Like Smart Care: the big button runs the safe, ticked part; everything else stays in Review.
                 else if isSummary { runSummary() }
-                else if m.section == "Duplicates" { m.scanDuplicates() }
                 else if m.section == "iPhone" { m.iphone.read() }
                 else if m.section == "Photos" { PhotosModule.start() }
                 else if m.section == "My Clutter" { scanClutter() }
-                else if ["Applications", "Leftovers"].contains(m.section) { m.leftovers.scan() }
-                else if m.section == "Login & background items" { m.startup.scan() }
                 else if m.section == "Browsers" { m.withFullDisk { m.browsers.scan() } }
-                else if m.section == "System" { m.checkSystem() }
                 else if m.section == "Trash bins" { m.withFullDisk { m.trashBins.scan() } }
                 else if m.section == "Cleanup" { m.withFullDisk { m.scan(only: StewardModel.cleanupGroups) } }
+                else if m.section == "Developer" { m.withFullDisk { m.scanDeveloper() } }
                 else if m.section == "Worktrees" { m.scan(only: [.worktrees]) }
                 else { m.withFullDisk { m.scan(allTools: true) } }
             }.padding(.top, stageWorking || storageMap.busy || m.busy ? 20 : isSummary ? 0 : 29)
         }.frame(maxWidth: .infinity).padding(.bottom, 31)
-        .overlay(alignment: .bottomTrailing) {
-            // Bottom right, out of the tiles' way: everything not ticked for Run is reviewed here.
-            if isSummary {
-                Button { m.review(); m.section = "Overview"; overviewDetail = "Cleanup" } label: { Label("Review all", systemImage: "list.bullet") }
-                    .buttonStyle(CleanupGlassButtonStyle(secondary: true)).stewardFont(.body, weight: .semibold)
-                    .padding(.trailing, 30).padding(.bottom, 96)
-            }
-        }
     }
     /// After an Overview scan, like Smart Care: one tile per module, one Run for the safe part.
     var summaryStage: some View {
@@ -316,12 +295,11 @@ struct MainView: View {
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 14)], spacing: 14) {
                 cleanupCard
-                clutterCard
                 browsersCard
+                clutterCard
                 applicationsCard
+                if m.hasDeveloperTools { developerCard }
                 performanceCard
-                // Titled "System", like the page it opens: "Status" is the live-readings page in the corner.
-                toolCard("System", value: m.checks.isEmpty ? String(localized: "Not checked") : String(localized: "\(m.protections.on) of \(m.protections.total) on"), detail: String(localized: "Protection, updates and remote access"), review: { overviewDetail = "System" })
             }.frame(maxWidth: 1000)
             if let note = m.report?.notices.first {
                 HStack(spacing: 8) {
@@ -333,7 +311,8 @@ struct MainView: View {
         }
     }
     // What each card would remove. Each follows the ticks in its tool, so what Review unticks stays out of Run.
-    private var chosenFindings: [Finding] { (m.report?.findings ?? []).filter { m.selected.contains($0.id) && m.removable($0) && $0.group != .worktrees } }
+    private func pageFindings(developer: Bool) -> [Finding] { (m.report?.findings ?? []).filter { CleanupGroup.developer.contains($0.group) == developer } }
+    private func chosenFindings(developer: Bool) -> [Finding] { pageFindings(developer: developer).filter { m.selected.contains($0.id) && m.removable($0) && $0.group != .worktrees } }
     private var chosenWorktrees: [Finding] { m.reviewableWorktrees.filter { m.worktreeSelection.contains($0.id) } }
     private var chosenDuplicates: [String] { DuplicateGroup.trashable(m.duplicateChoice, in: m.duplicates) }
     private var chosenDuplicateBytes: UInt64 {
@@ -347,7 +326,7 @@ struct MainView: View {
     }
     /// Run: one confirmation for every ticked card. Large files are never part of it.
     private func runSummary() {
-        let findings = runCleanup ? chosenFindings : [], worktrees = runCleanup ? chosenWorktrees : []
+        let findings = (runCleanup ? chosenFindings(developer: false) : []) + (runDeveloper ? chosenFindings(developer: true) : []), worktrees = runDeveloper ? chosenWorktrees : []
         let duplicates = runDuplicates ? chosenDuplicates : [], browsers = runBrowsers ? chosenBrowserCaches : []
         let leftovers = runLeftovers ? chosenLeftovers : [], apps = runQuitApps ? idleApps : []
         if findings.isEmpty, worktrees.isEmpty, duplicates.isEmpty, browsers.isEmpty, leftovers.isEmpty, apps.isEmpty { m.review(); m.section = "Overview"; overviewDetail = "Cleanup"; return }
@@ -359,16 +338,39 @@ struct MainView: View {
         return ticked ? String(localized: "\(formattedBytes(bytes)) selected") : String(localized: "Not selected")
     }
     private var cleanupCard: some View {
-        let findings = m.report?.findings ?? []
-        let bytes = (chosenFindings + chosenWorktrees).reduce(UInt64(0)) { $0 + $1.bytes }
-        return toolCard("Cleanup", value: formattedBytes(Self.found(findings)), detail: Self.readyLine(findings), status: runStatus(ticked: runCleanup, bytes: bytes, found: Self.found(findings)), chosen: $runCleanup, canChoose: bytes > 0,
+        let findings = pageFindings(developer: false), found = Self.found(findings)
+        let bytes = chosenFindings(developer: false).reduce(UInt64(0)) { $0 + $1.bytes }
+        return toolCard("Cleanup", value: formattedBytes(found), detail: Self.readyLine(findings), status: runStatus(ticked: runCleanup, bytes: bytes, found: found), chosen: $runCleanup, canChoose: bytes > 0,
                         review: { m.review(); m.section = "Overview"; overviewDetail = "Cleanup" })
     }
+    private var developerCard: some View {
+        let findings = pageFindings(developer: true), found = Self.found(findings)
+        let bytes = (chosenFindings(developer: true) + chosenWorktrees).reduce(UInt64(0)) { $0 + $1.bytes }
+        return toolCard("Developer", value: formattedBytes(found), detail: Self.readyLine(findings), status: runStatus(ticked: runDeveloper, bytes: bytes, found: found), chosen: $runDeveloper, canChoose: bytes > 0,
+                        review: { m.openPage("Developer") })
+    }
     private var clutterCard: some View {
+        // Plain steps, not one chained expression: that one kept the compiler busy for minutes.
         let bytes = chosenDuplicateBytes
-        return toolCard("My Clutter", value: m.duplicateChecked ? String(localized: "\(m.duplicates.count) duplicates") : String(localized: "Not checked"),
-                        detail: m.duplicateChecked ? String(localized: "\(formattedBytes(m.duplicates.reduce(0) { $0 + $1.potentialBytes })) in extra copies") : String(localized: "Choose a folder to compare"),
-                        status: m.duplicateChecked ? runStatus(ticked: runDuplicates, bytes: bytes, found: m.duplicates.reduce(0) { $0 + $1.size }) : String(localized: "Not checked"), chosen: $runDuplicates, canChoose: bytes > 0, review: { overviewDetail = "My Clutter" })
+        let value: String, detail: String, status: String
+        if m.duplicateSearching {
+            value = String(localized: "Searching…"); detail = String(localized: "Your other results are ready. This one keeps going."); status = ""
+        } else if m.duplicateChecked {
+            let extra: UInt64 = m.duplicates.reduce(0) { $0 + $1.potentialBytes }, found: UInt64 = m.duplicates.reduce(0) { $0 + $1.size }
+            value = String(localized: "\(m.duplicates.count) duplicates"); detail = String(localized: "\(formattedBytes(extra)) in extra copies")
+            status = runStatus(ticked: runDuplicates, bytes: bytes, found: found)
+        } else {
+            value = String(localized: "Not checked"); detail = String(localized: "Choose a folder to compare"); status = value
+        }
+        return toolCard("My Clutter", value: value, detail: detail, status: status, chosen: $runDuplicates, canChoose: bytes > 0, review: { overviewDetail = "My Clutter" })
+    }
+    /// Old versions a package manager removes itself, in Terminal.
+    @ViewBuilder private func terminalCleanup(_ finding: Finding) -> some View {
+        if finding.rule == BroadCaches.brewOldVersionsRule {
+            Button("Run brew cleanup in Terminal") { m.runInTerminal(BroadCaches.brewCleanupScript(cellar: finding.path)) }.help("Opens Terminal and runs Homebrew's own cleanup there")
+        } else if finding.rule == BroadCaches.condaRule {
+            Button("Run conda clean in Terminal") { m.runInTerminal(BroadCaches.condaCleanupScript(packages: finding.path)) }.help("Opens Terminal and runs conda's own cleanup there")
+        }
     }
     private var browsersCard: some View {
         let reports = m.browsers.reports
@@ -390,8 +392,9 @@ struct MainView: View {
     }
     private var performanceCard: some View {
         let apps = idleApps
-        return toolCard("Performance", value: m.memory.reading?.pressure.title ?? "–", detail: m.agentCount.map { String(localized: "Memory pressure · \($0) background agents") } ?? String(localized: "Memory pressure"),
-                        status: apps.isEmpty ? String(localized: "No idle apps") : runQuitApps ? String(localized: "\(apps.count) apps") : String(localized: "Not selected"), chosen: $runQuitApps, canChoose: !apps.isEmpty, review: { overviewDetail = "Performance" })
+        let protection = m.checks.isEmpty ? String(localized: "Memory, startup and protection") : String(localized: "\(m.protections.on) of \(m.protections.total) protections on")
+        let status = apps.isEmpty ? String(localized: "No idle apps") : runQuitApps ? String(localized: "\(apps.count) apps") : String(localized: "Not selected")
+        return toolCard("Performance", value: m.health.health.map { String(localized: "\($0.score) of 100") } ?? "–", detail: protection, status: status, chosen: $runQuitApps, canChoose: !apps.isEmpty, review: { overviewDetail = "Performance" })
     }
     private func toolCard(_ module: String, value: String, detail: String, status: String? = nil, chosen: Binding<Bool>? = nil, canChoose: Bool = true, review: @escaping () -> Void) -> some View {
         // A dimmed card can't go, so it never looks ticked, whatever Run remembers for it.
@@ -443,11 +446,18 @@ struct MainView: View {
             summaryPill(sectionTitle("System"), icon: "checkmark.shield", value: String(localized: "\(m.protections.on) of \(m.protections.total) protections on")) { m.openPage("System") }
         }
     }
-    static let modules = [("Overview", "sparkles"), ("Cleanup", "externaldrive.fill"), ("My Clutter", "doc.on.doc"), ("Applications", "checkmark.shield"), ("Browsers", "globe"), ("Space Map", "circle.dotted"), ("Photos", "photo.on.rectangle"), ("iPhone", "iphone")]
-    /// Live readings, not cleanup: small buttons in the window's top-right corner.
-    static let corner = [("Performance", "gauge.with.dots.needle.67percent"), ("Status", "waveform.path.ecg")]
+    static let modules = [("Overview", "sparkles"), ("Cleanup", "externaldrive.fill"), ("My Clutter", "doc.on.doc"), ("Applications", "square.grid.2x2"), ("Developer", "arrow.triangle.branch"), ("Space Map", "circle.dotted"), ("Photos", "photo.on.rectangle"), ("iPhone", "iphone"), ("Performance", "waveform.path.ecg")]
     // Automation and Activity live inside Settings as tabs.
-    static let utilities = [("Tools", "square.grid.2x2"), ("Settings", "gearshape")]
+    static let utilities = [("Settings", "gearshape")]
+    private var visibleModules: [(String, String)] { Self.modules.filter { $0.0 != "Developer" || m.hasDeveloperTools } }
+    /// Pages opened from inside another one keep that one lit in the sidebar.
+    private var activePage: String {
+        switch m.section {
+        case "Browsers", "Trash bins": return "Cleanup"
+        case "Worktrees", "Conversations", "AI models", "Emulators": return "Developer"
+        default: return m.section
+        }
+    }
     @State private var pageHeight: CGFloat = 700
     @State private var switching = false
     /// The page sliding out during a change, and the slide's progress (0 = the new page still off-screen, 1 = done).
@@ -455,9 +465,9 @@ struct MainView: View {
     @State private var slide: Double = 1
     /// One page height plus a gap like the free space above a start screen's artwork, so the pages never touch.
     private var slideDistance: CGFloat { pageHeight + max(60, (pageHeight - 360) / 2) }
-    /// Changes page with a slide that follows the navigation order (corner buttons count as the top).
+    /// Changes page with a slide that follows the navigation order.
     private func go(_ name: String) {
-        let order = (Self.corner + Self.modules + Self.utilities).map(\.0)
+        let order = (Self.modules + Self.utilities).map(\.0)
         guard name != m.section else { return }
         if let from = order.firstIndex(of: m.section), let to = order.firstIndex(of: name) { navDirection = to > from ? 1 : to < from ? -1 : 0 } else { navDirection = 0 }
         guard !reduceMotion, navDirection != 0 else { withAnimation(reduceMotion ? nil : .pagePush) { m.section = name }; return }
@@ -472,33 +482,21 @@ struct MainView: View {
         let request = navRequest.id
         withAnimation(.pagePush) { slide = 1 } completion: { if navRequest.id == request { leaving = nil; switching = false } }
     }
-    private var cornerButtons: some View {
+    @ViewBuilder private var cornerButtons: some View {
         HStack(spacing: 8) {
             if let update = m.updates.available {
                 UpdateBadge(version: update.version, accent: mint, scale: textScale, downloading: m.updates.downloading) { m.updates.offer() }
-            }
-            ForEach(Self.corner, id: \.0) { name, icon in
-                let active = m.section == name
-                Button { go(name) } label: {
-                    HStack(spacing: 6) {
-                        StewardNavigationArtwork(name: name, fallback: icon, size: 16)
-                        Text(sectionTitle(name)).font(.system(size: 12 * textScale, weight: active ? .semibold : .medium))
-                    }.foregroundStyle(.white).padding(.horizontal, 11).frame(height: 28)
-                    .background(.white.opacity(active ? 0.18 : 0.07), in: Capsule())
-                    .overlay { Capsule().stroke(.white.opacity(active ? 0.22 : 0.10), lineWidth: 0.7) }
-                    .contentShape(Capsule())
-                }.buttonStyle(.plain).help(sectionTitle(name)).accessibilityLabel(sectionTitle(name))
             }
         }
     }
     private var compactRail: some View {
         ScrollView {
             VStack(spacing: 13) {
-                ForEach((Self.modules + Self.utilities).map(\.0), id: \.self) { name in
+                ForEach((visibleModules + Self.utilities).map(\.0), id: \.self) { name in
                     Button { go(name) } label: {
                         StewardNavigationArtwork(name: name, fallback: "square.grid.2x2")
                             .frame(width: 39, height: 39)
-                            .background((m.scanning ? name == "Cleanup" : m.section == name) ? .white.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 12))
+                            .background(activePage == name ? .white.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 12))
                     }.buttonStyle(.plain).help(sectionTitle(name)).accessibilityLabel(sectionTitle(name)).disabled(m.scanning)
                 }
             }.overlayScrollers()
@@ -513,8 +511,7 @@ struct MainView: View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-            // Modules run several tools in one scan; Tools runs one at a time.
-            ForEach(Self.modules, id: \.0) { nav($0.0, $0.1) }
+            ForEach(visibleModules, id: \.0) { nav($0.0, $0.1) }
                 }.overlayScrollers()
                 .padding(.trailing, 10)
             }.padding(.trailing, -10)
@@ -537,23 +534,23 @@ struct MainView: View {
             }
     }
     func nav(_ name: String, _ icon: String) -> some View {
-        let hovered = hoveredNavigation == name
+        let hovered = hoveredNavigation == name, active = activePage == name
         return Button { go(name) } label: {
             HStack(spacing: 14) {
                 StewardNavigationArtwork(name: name, fallback: icon, size: 28)
-                    .opacity(m.section == name || hovered ? 1 : 0.85)
-                Text(sectionTitle(name)).font(.system(size: 15 * textScale, weight: m.section == name ? .semibold : .medium)).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0)
+                    .opacity(active || hovered ? 1 : 0.85)
+                Text(sectionTitle(name)).font(.system(size: 15 * textScale, weight: active ? .semibold : .medium)).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0)
             }.frame(minHeight: 40).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 3)
                 .background {
                     ZStack {
                         // Active: a soft frosted pill with a faint top light, like the reference.
-                        if m.section == name {
+                        if active {
                             RoundedRectangle(cornerRadius: 12, style: .continuous).fill(LinearGradient(colors: [.white.opacity(0.17), .white.opacity(0.09)], startPoint: .top, endPoint: .bottom))
                                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(.white.opacity(0.14), lineWidth: 0.7) }
                                 .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
                                 .matchedGeometryEffect(id: "navigation", in: navigation)
                         }
-                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.06)).opacity(hovered && m.section != name ? 1 : 0)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.06)).opacity(hovered && !active ? 1 : 0)
                     }
                 }
         }.buttonStyle(.plain).padding(.vertical, 2).help(sectionTitle(name)).accessibilityLabel(sectionTitle(name)).disabled(m.scanning)
@@ -566,10 +563,8 @@ struct MainView: View {
     }
     var header: some View {
         HStack {
-            if !isIntro && ["Overview", "Cleanup", "Worktrees", "Duplicates", "System"].contains(m.section) { Button {
-                if m.section == "System" { m.checks = [] }
-                else if m.section == "Duplicates" { m.duplicateChecked = false; m.duplicates = [] }
-                else { m.report = nil; m.selected.removeAll() }
+            if !isIntro && ["Overview", "Cleanup", "Developer", "Worktrees"].contains(m.section) { Button {
+                m.report = nil; m.selected.removeAll()
             } label: { Label("Start over", systemImage: "arrow.counterclockwise").stewardFont(.caption) }.buttonStyle(.plain).foregroundStyle(muted).disabled(m.busy) }
             Spacer()
         }.frame(height: 38).padding(.leading, 27).padding(.trailing, 27).padding(.top, 14)
@@ -584,14 +579,14 @@ struct MainView: View {
             title = String(localized: "A little less clutter.")
             subtitle = String(localized: "Find old caches and build leftovers, without touching the work you want to keep.")
             points = [("app", String(localized: "Recognised application caches")), ("doc.text", String(localized: "Old diagnostic logs")), ("lock", String(localized: "Personal files protected"))]
+        case "Developer":
+            title = String(localized: "What your tools leave behind.")
+            subtitle = String(localized: "Worktrees, AI conversations, models, emulators and build caches, each with its real size.")
+            points = [("arrow.triangle.branch", String(localized: "Unfinished work protected")), ("cpu", String(localized: "AI models and conversations")), ("eye", String(localized: "Nothing is chosen for you"))]
         case "Worktrees":
             title = String(localized: "Room for your next idea.")
             subtitle = String(localized: "See which checkouts are finished and which still hold your work.")
             points = [("arrow.triangle.branch", String(localized: "Git status & unmerged commits")), ("person.crop.circle", String(localized: "Active sessions protected")), ("eye", String(localized: "Review before deleting"))]
-        case "Duplicates":
-            title = String(localized: "Same file. Extra space.")
-            subtitle = String(localized: "Find exact copies across your home folder. Decide which one to keep.")
-            points = [("square.on.square", String(localized: "Content compared, not names")), ("lock", String(localized: "Everything stays on your Mac")), ("folder", String(localized: "Review copies in Finder"))]
         case "My Clutter":
             title = String(localized: "Find what you forgot.")
             subtitle = String(localized: "Exact duplicates across your Mac and large, old files. Nothing is removed without your review.")
@@ -600,28 +595,6 @@ struct MainView: View {
             title = String(localized: "Lighter browsers, still signed in.")
             subtitle = String(localized: "Caches and website data for every browser and profile on your Mac.")
             points = [("globe", String(localized: "Every browser and profile")), ("checkmark.shield", String(localized: "Caches clean, sign-ins stay")), ("person.crop.circle", String(localized: "Website data only when you choose"))]
-        case "Applications":
-            title = String(localized: "Apps you no longer need.")
-            subtitle = String(localized: "See when each app was last used, and what deleted apps left behind.")
-            points = [("clock", String(localized: "Last used, least used first")), ("shippingbox", String(localized: "Leftovers of removed apps")), ("lock", String(localized: "Running and Apple apps protected"))]
-        case "Login & background items":
-            title = String(localized: "What starts with your Mac.")
-            subtitle = String(localized: "Apps that open at login and programs that run in the background.")
-            points = [("power", String(localized: "Apps that open at login")), ("gearshape.2", String(localized: "Background agents, in plain language")), ("arrow.uturn.backward", String(localized: "Anything you switch off can come back"))]
-        case "Leftovers":
-            if m.leftovers.items?.isEmpty == true && !m.leftovers.busy {
-                title = String(localized: "Apps you removed left nothing behind that Artifloam can identify.")
-                subtitle = title
-                points = [("checkmark.circle", String(localized: "Nothing left to clean here")), ("shippingbox", String(localized: "Library folders compared with your apps")), ("internaldrive", String(localized: "\(formattedBytes(m.disk.free)) free on this Mac"))]
-            } else {
-                title = String(localized: "What removed apps left behind.")
-                subtitle = String(localized: "Support files, caches and settings from apps you no longer have.")
-                points = [("shippingbox", String(localized: "Grouped by app")), ("exclamationmark.triangle", String(localized: "Possibly shared files stay unticked")), ("trash", String(localized: "Deleted permanently after you confirm"))]
-            }
-        case "System":
-            title = String(localized: "Know where your Mac stands.")
-            subtitle = String(localized: "What protects it, who can reach it and what runs on it.")
-            points = [("checkmark.shield", String(localized: "Protection and updates")), ("network", String(localized: "Remote access and backup")), ("app", String(localized: "Background items and app signatures"))]
         case "Trash bins":
             if trashEmpty {
                 title = String(localized: "Your Trash is empty, so nothing here is using space.")
@@ -648,13 +621,13 @@ struct MainView: View {
         }
         // After a cleanup the start screen says what was freed instead of the generic line.
         let lead = m.lastFreed.map { String(localized: "Last cleanup freed \(formattedBytes($0)). Scan again any time.") }
-        return IntroStage(theme: themeFor(section), heading: trashEmpty || (section == "Leftovers" && m.leftovers.items?.isEmpty == true && !m.leftovers.busy) ? String(localized: "All clean.") : sectionTitle(section), title: title, subtitle: ["Overview", "Cleanup"].contains(section) ? (lead ?? subtitle) : subtitle, points: points, scanning: stageWorking, progress: m.scanning ? m.progress : toolProgressText,
-                          health: section == "Overview" ? m.health.health : nil, fix: { issue in m.health.performOnStage(issue.fix, prepare: { await m.startup.load() }) { m.section = $0 } }, workingTitle: section == "iPhone" ? String(localized: "Reading your iPhone…") : m.health.fixing?.title, reportsFrames: section == "Overview" && m.welcoming, subtitleIsLastCleanup: ["Overview", "Cleanup"].contains(section) && lead != nil)
+        return IntroStage(theme: themeFor(section), heading: trashEmpty ? String(localized: "All clean.") : sectionTitle(section), title: title, subtitle: ["Overview", "Cleanup"].contains(section) ? (lead ?? subtitle) : subtitle, points: points, scanning: stageWorking, progress: m.scanning ? m.progress : toolProgressText,
+                          health: section == "Overview" ? m.health.health : nil, fix: { issue in m.health.performOnStage(issue.fix, prepare: { await m.startup.load() }) { m.show($0) } }, workingTitle: section == "iPhone" ? String(localized: "Reading your iPhone…") : m.health.fixing?.title, reportsFrames: section == "Overview" && m.welcoming, subtitleIsLastCleanup: ["Overview", "Cleanup"].contains(section) && lead != nil)
     }
     /// Header, pages, banner and footer to the right of the sidebar.
     private var mainColumn: some View {
         VStack(spacing: 0) {
-            if !m.scanning && stageRemoval == nil && !isMapStage && (isStage || ["Overview", "Cleanup", "Worktrees", "Duplicates", "System"].contains(m.section)) { header }
+            if !m.scanning && stageRemoval == nil && !isMapStage && (isStage || ["Overview", "Cleanup", "Developer", "Worktrees"].contains(m.section)) { header }
             pages.frame(maxWidth: .infinity, maxHeight: .infinity).environment(\.stewardPageSwitching, switching)
                 .background { GeometryReader { geometry in Color.clear.onAppear { pageHeight = geometry.size.height }.onChange(of: geometry.size.height) { _, height in pageHeight = height } } }
             if !isStage && m.cleaning == nil && stageRemoval == nil { FullDiskAccessBanner() }
@@ -662,10 +635,17 @@ struct MainView: View {
         }.frame(maxWidth: .infinity).padding(.bottom, isStage ? max(130 + (textScale - 1) * 50, stageControlsHeight - 60) : 0)
     }
     private var showsFooter: Bool {
-        !isStage && m.cleaning == nil && stageRemoval == nil && !["Space Map", "Memory", "Processes", "Tools", "Settings", "Large & old files", "App removal", "Login & background items", "Performance", "Applications", "Trash bins", "Leftovers", "Browser data", "Status", "Browsers", "iPhone"].contains(m.section) && !(m.section == "My Clutter" && clutterTab != "Duplicates")
-            // The Cleanup summary has its own Remove selected, which also takes browsers and the Trash: one button, not two.
-            && !(m.section == "Cleanup" && !cleanupReviewing)
+        guard !isStage && m.cleaning == nil && stageRemoval == nil else { return false }
+        switch m.section {
+        // The tile pages have their own Remove selected, which also takes browsers and the Trash: one button, not two.
+        case "Cleanup", "Developer": return reviewing(m.section)
+        case "My Clutter": return m.tabs["My Clutter"] == "Duplicates"
+        case "Overview", "Worktrees": return true
+        default: return false
+        }
     }
+    /// The review belongs to the page it was opened from, so the other page still shows its tiles.
+    private func reviewing(_ section: String) -> Bool { cleanupReviewing && m.reviewingDeveloper == (section == "Developer") }
     /// A carousel driven by hand: during a change the leaving page and the current page are both ordinary,
     /// live pages moved by one `slide` value. SwiftUI's removal transitions only move a leaving page; they never blur or fade it.
     private var pages: some View {
@@ -707,9 +687,9 @@ struct MainView: View {
             StorageMapView(map: storageMap, stage: isMapStagePage(section)).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if section == "Overview", let detail = overviewDetail {
             overviewDetailView(detail)
-        } else if section == "Cleanup" && !cleanupReviewing {
-            ScrollView { cleanupSummary.padding(.horizontal, 30).padding(.top, 22).padding(.bottom, 28) }
-        } else if section == "Cleanup" {
+        } else if ["Cleanup", "Developer"].contains(section) && !reviewing(section) {
+            ScrollView { tileSummary(developer: section == "Developer").padding(.horizontal, 30).padding(.top, 22).padding(.bottom, 28) }
+        } else if ["Cleanup", "Developer"].contains(section) {
             cleanupDetails.padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if section == "Worktrees" {
@@ -726,32 +706,24 @@ struct MainView: View {
         switch section {
         case "Cleanup": cleanupDetails
         case "Worktrees": worktrees
-        case "Duplicates": duplicatesDetails
-        case "System": SystemCheckView()
         case "Automation": automation
         case "Activity": activity
-        case "Tools": ToolsView()
-        case "Large & old files": LargeFilesView(location: m.largeFileLocation, state: m.largeFiles)
-        case "App removal": AppRemovalView()
-        case "Login & background items": BackgroundItemsView(state: m.startup)
         case "Trash bins": TrashBinsView(state: m.trashBins)
-        case "Leftovers": LeftoversView(state: m.leftovers)
-        case "Browser data": BrowserDataView(state: m.browsers)
         case "Browsers": BrowsersModuleView(state: m.browsers)
+        case "Conversations": DeveloperItemsView(state: m.developer, kind: .conversation)
+        case "AI models": DeveloperItemsView(state: m.developer, kind: .model)
+        case "Emulators": DeveloperItemsView(state: m.developer, kind: .emulator)
         case "iPhone": IPhoneView(state: m.iphone)
         case "Photos": PhotosModuleView()
-        case "Status": StatusView(state: m.status, memory: m.memory)
-        case "Memory": MemoryView(monitor: m.memory)
-        case "Processes": ProcessesView()
-        case "My Clutter": module("My Clutter", String(localized: "Duplicates across your home folder and large, old files."), tabs: ["Duplicates", "Large & old files"], selection: $clutterTab, summary: clutterSummary, scanAll: scanClutter) {
-            if clutterTab == "Duplicates" { duplicatesDetails } else { LargeFilesView(location: m.largeFileLocation, state: m.largeFiles) }
+        case "My Clutter": module("My Clutter", String(localized: "Duplicates across your home folder and large, old files."), summary: clutterSummary, scanAll: scanClutter) {
+            if m.tabs["My Clutter"] == "Duplicates" { duplicatesDetails } else { LargeFilesView(location: m.largeFileLocation, state: m.largeFiles) }
         }
-        case "Performance": module("Performance", String(localized: "Memory and the apps that start with your Mac."), tabs: ["Memory", "Login & background items"], selection: $performanceTab, summary: performanceSummary, scanAll: { m.startup.refresh() }) {
-            if performanceTab == "Memory" { MemoryView(monitor: m.memory, loginItems: m.startup.loginItems?.count, reviewStartup: { performanceTab = "Login & background items" }) } else { BackgroundItemsView(state: m.startup) }
-        }.onAppear { if m.startup.loginItems == nil && m.startup.error == nil { m.startup.refresh() } }
-        case "Applications": module("Applications", String(localized: "Remove apps you no longer use and what they left behind."), tabs: ["Uninstaller", "Leftovers"], selection: $applicationsTab, summary: applicationsSummary, scanAll: { m.leftovers.scan() }) {
-            if applicationsTab == "Uninstaller" { AppRemovalView() } else { LeftoversView(state: m.leftovers) }
-        }
+        case "Applications": module("Applications", String(localized: "Remove apps you no longer use and what they left behind."), summary: applicationsSummary, scanAll: { m.leftovers.scan() }) {
+            if m.tabs["Applications"] == "Uninstaller" { AppRemovalView() } else { LeftoversView(state: m.leftovers) }
+        }.onAppear { if m.leftovers.items == nil && !m.leftovers.busy { m.leftovers.scan() } }
+        case "Performance": module("Performance", String(localized: "How your Mac is doing right now, and what you can improve."), summary: [], scanAll: { m.startup.refresh(); m.checkSystem() }) { healthTab }
+            .onAppear { if m.startup.loginItems == nil && m.startup.error == nil { m.startup.refresh() }; checkProtection() }
+            .onChange(of: m.tabs["Performance"]) { _, _ in checkProtection() }
         case "Settings":
             VStack(alignment: .leading, spacing: 20) {
                 Picker("Settings", selection: $m.settingsTab) { ForEach(["General", "Automation", "Activity"], id: \.self) { Text(sectionTitle($0)).tag($0) } }
@@ -766,6 +738,17 @@ struct MainView: View {
         default: summaryStage
         }
     }
+    @ViewBuilder private var healthTab: some View {
+        switch m.tabs["Performance"] {
+        case "Memory": MemoryView(monitor: m.memory, health: m.health.health, loginItems: m.startup.loginItems?.count, reviewStartup: { m.tabs["Performance"] = "Login & background items" })
+        case "Login & background items": BackgroundItemsView(state: m.startup)
+        case "System": SystemCheckView()
+        case "Processes": ProcessesView()
+        default: StatusView(state: m.status, memory: m.memory, health: m.health.health)
+        }
+    }
+    /// Reading the protection settings takes a moment, so it waits until its tab is open.
+    private func checkProtection() { if m.tabs["Performance"] == "System" && m.checks.isEmpty && !m.busy { m.checkSystem() } }
     func summaryPill(_ title: String, icon: String, value: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
@@ -778,19 +761,19 @@ struct MainView: View {
     var cleanupDetails: some View {
         VStack(alignment: .leading, spacing: 16) {
             // From Overview, the breadcrumb above already goes back.
-            if overviewDetail == nil { breadcrumb(from: sectionTitle("Cleanup"), to: String(localized: "Review", comment: "Button: open the details and choose what goes")) { cleanupReviewing = false } }
+            if overviewDetail == nil { breadcrumb(from: sectionTitle(m.reviewingDeveloper ? "Developer" : "Cleanup"), to: String(localized: "Review", comment: "Button: open the details and choose what goes")) { cleanupReviewing = false } }
             HStack(alignment: .top) {
                 title(String(localized: "Review your cleanup"), String(localized: "Choose what goes. Keep what matters."))
                 Spacer()
                 // Trash bins are part of Cleanup, as a compact row.
-                Button { m.openPage("Trash bins") } label: {
+                if !m.reviewingDeveloper { Button { m.openPage("Trash bins") } label: {
                     Label(trashPillTitle, systemImage: "trash")
                         .stewardFont(.callout).padding(.horizontal, 14).padding(.vertical, 9).background(panel, in: Capsule())
                 }.buttonStyle(.plain).help("Open Trash bins to empty the Trash")
                 Button { m.openPage("Browsers") } label: {
                     Label(browsersPillTitle, systemImage: "globe")
                         .stewardFont(.callout).padding(.horizontal, 14).padding(.vertical, 9).background(panel, in: Capsule())
-                }.buttonStyle(.plain).help("Open Browser data")
+                }.buttonStyle(.plain).help("Open Browser data") }
             }.onAppear { if m.trashBins.report == nil { m.trashBins.inspect() } }
             GeometryReader { geometry in
                 HStack(alignment: .top, spacing: 16) {
@@ -827,7 +810,7 @@ struct MainView: View {
                                     Text(m.group.explanation).stewardFont(.body).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
                                     if m.group == .xcode {
                                         let simulators = (m.report?.findings ?? []).filter { $0.rule == XcodeStorageInventory.simulatorRule }
-                                        SimulatorOverview(findings: simulators, selectSafe: { m.smartSelect(simulators) }, openPerformance: { m.openPage("Performance") })
+                                        SimulatorOverview(findings: simulators, selectSafe: { m.smartSelect(simulators) }, openPerformance: { m.openPage("Memory") })
                                     }
                                 }
                                 // Filtered and sorted once per render, not once for the check and again for the rows.
@@ -872,7 +855,7 @@ struct MainView: View {
         return BulkBar(title: m.showAllFindings ? String(localized: "Select ready") : m.search.isEmpty ? String(localized: "Select all") : String(localized: "Select shown"), isOn: Binding(get: { m.allSelected(scope) }, set: { m.setSelected(scope, $0) }), enabled: !scope.isEmpty && !m.busy,
                        help: m.showAllFindings ? String(localized: "Every category's ready items. Recent caches and running apps are chosen per category.") : String(localized: "Everything listed here that can be removed, including recently used caches. You confirm before anything goes."),
                        summary: String(localized: "\(count) selected · \(formattedBytes(bytes))")) {
-            let listed = (m.report?.findings ?? []).filter { (m.showAllFindings || $0.group == m.group) && (m.search.isEmpty || $0.path.localizedCaseInsensitiveContains(m.search)) }
+            let listed = (m.showAllFindings ? m.scopedFindings : m.report?.findings ?? []).filter { (m.showAllFindings || $0.group == m.group) && (m.search.isEmpty || $0.path.localizedCaseInsensitiveContains(m.search)) }
             smartSelectButton(listed)
             let locked = listed.filter(m.locked)
             if !locked.isEmpty {
@@ -914,11 +897,12 @@ struct MainView: View {
     }
     private var allCategoriesOverview: some View {
         VStack(alignment: .leading, spacing: 18) {
-            ScanTotal(overview: m.overview, compact: true)
+            let overview = ScanOverview(findings: m.scopedFindings)
+            ScanTotal(overview: overview, compact: true)
             Text("Ready caches are ticked. Recently used caches and caches of running apps are yours to tick. Unfinished worktrees and anything only Xcode manages are kept.")
                 .stewardFont(.body).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 12)], spacing: 12) {
-                ForEach(m.overview.categories.filter { m.reviewGroups.contains($0.group) }) { summary in
+                ForEach(overview.categories.filter { m.reviewGroups.contains($0.group) }) { summary in
                     ScanCategoryCard(summary: summary, compact: true) { m.review(summary.group) }
                 }
             }
@@ -988,7 +972,7 @@ struct MainView: View {
                 else { ForEach(finding.warnings ?? [], id: \.self) { Label($0, systemImage: "exclamationmark.triangle").stewardFont(.caption).foregroundStyle(.orange) } }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Modified \(finding.modifiedAt.formatted(date: .abbreviated, time: .shortened))").stewardFont(.caption).foregroundStyle(muted)
-                    HStack { Button("Finder") { m.reveal(finding.path) }; if finding.rule == XcodeStorageInventory.runtimeRule { Button("Open Xcode") { m.openXcode() }; Button { pendingRemoval = PendingRemoval(findings: [finding]) } label: { Text("Remove Now", comment: "Button: delete this simulator runtime right away, after one confirmation") }.buttonStyle(RowActionButtonStyle(destructive: true)).disabled(m.busy).help("Shuts down its simulators, ejects it and deletes it") }; if finding.rule == BroadCaches.brewOldVersionsRule { Button("Run brew cleanup in Terminal") { m.runBrewCleanup(cellar: finding.path) }.help("Opens Terminal and runs Homebrew's own cleanup there") }; if finding.group == .worktrees && !m.locked(finding) && (finding.safety == .review || m.unlockedWorktrees.contains(finding.id)) { Button("Delete…") { confirmRemoval([], worktrees: [finding]) }.buttonStyle(RowActionButtonStyle(destructive: true)).disabled(m.busy) }; Button { m.ignore(finding) } label: { Text("Keep", comment: "Button: keep this item and never suggest it again") } }
+                    HStack { Button("Finder") { m.reveal(finding.path) }; if finding.rule == XcodeStorageInventory.runtimeRule { Button("Open Xcode") { m.openXcode() }; Button { pendingRemoval = PendingRemoval(findings: [finding]) } label: { Text("Remove Now", comment: "Button: delete this simulator runtime right away, after one confirmation") }.buttonStyle(RowActionButtonStyle(destructive: true)).disabled(m.busy).help("Shuts down its simulators, ejects it and deletes it") }; terminalCleanup(finding); if finding.group == .worktrees && !m.locked(finding) && (finding.safety == .review || m.unlockedWorktrees.contains(finding.id)) { Button("Delete…") { confirmRemoval([], worktrees: [finding]) }.buttonStyle(RowActionButtonStyle(destructive: true)).disabled(m.busy) }; Button { m.ignore(finding) } label: { Text("Keep", comment: "Button: keep this item and never suggest it again") } }
                         .buttonStyle(RowActionButtonStyle()).stewardFont(.body)
                 }
             }
@@ -1078,7 +1062,6 @@ struct MainView: View {
     }
     var duplicatesDetails: some View {
         VStack(alignment: .leading, spacing: 20) {
-            if m.section != "My Clutter" { title(String(localized: "Same content. Clear evidence."), String(localized: "Exact duplicate files anywhere in your home folder, compared locally by SHA-256.")) }
             DuplicatesView { paths in m.recheckDuplicates(paths) { safe in duplicateTrash = TrashRequest(urls: safe.map { URL(fileURLWithPath: $0) }) } }
         }.sheet(item: $duplicateTrash) { request in
             TrashReviewSheet(urls: request.urls, duplicateGroups: m.duplicates) { results in m.removeDuplicates(results.filter { $0.error == nil }.map(\.path)) }
@@ -1172,8 +1155,8 @@ struct MainView: View {
     /// Everything found that you can choose to delete here: ready items, held caches you can tick,
     /// and finished worktrees. Not counted: what only Xcode manages, unfinished work, or anything kept on purpose.
     private static func found(_ findings: [Finding]) -> UInt64 {
-        // Red items count too: the person can unlock and delete them, so the tile shows their size instead of nothing.
-        findings.filter { $0.userCleanable || $0.dangerous || ($0.group == .worktrees && ($0.safety == .review || $0.hold == .inUse)) }.reduce(0) { $0 + $1.bytes }
+        // The same definition as the scan overview and stewardctl. Red-locked items show their size in Review, not here.
+        findings.filter(\.freeable).reduce(0) { $0 + $1.bytes }
     }
     /// What a Clean or Run takes without asking.
     private static func ready(_ findings: [Finding]) -> UInt64 { findings.filter { $0.safety == .automatic && !reviewOnlyGroups.contains($0.group) }.reduce(0) { $0 + $1.bytes } }
@@ -1182,8 +1165,9 @@ struct MainView: View {
         if ready > 0 && rest > 0 { return String(localized: "\(formattedBytes(ready)) ready · \(formattedBytes(rest)) for you to choose") }
         return ready > 0 ? String(localized: "\(formattedBytes(ready)) ready to clean") : rest > 0 ? String(localized: "Review to choose what goes") : String(localized: "Nothing to clean")
     }
-    private var cleanupSummary: some View {
-        let findings = m.report?.findings ?? []
+    /// Cleanup and Developer look and work the same: the total, one Remove selected, then a tile per category.
+    private func tileSummary(developer: Bool) -> some View {
+        let findings = pageFindings(developer: developer)
         let groups = CleanupGroup.allCases.filter { group in findings.contains { $0.group == group } }
         return VStack(spacing: 22) {
             VStack(spacing: 6) {
@@ -1191,13 +1175,13 @@ struct MainView: View {
                 Text(Self.readyLine(findings)).stewardFont(.body).foregroundStyle(muted)
             }
             // Exactly what the tile checkboxes (and the Review list) have ticked; recommended items start ticked.
-            let chosenItems = findings.filter { m.selected.contains($0.id) && m.removable($0) && $0.group != .worktrees }
-            let chosenWorktrees = m.reviewableWorktrees.filter { m.worktreeSelection.contains($0.id) }
-            let chosenBrowsers = browsersTicked ? closedBrowserCaches : []
-            let chosenTrash = trashTicked && m.trashBins.report?.items != 0
+            let chosenItems = chosenFindings(developer: developer)
+            let chosenWorktrees = developer ? self.chosenWorktrees : []
+            let chosenBrowsers = browsersTicked && !developer ? closedBrowserCaches : []
+            let chosenTrash = trashTicked && !developer && m.trashBins.report?.items != 0
             let chosenBytes = (chosenItems + chosenWorktrees).reduce(UInt64(0)) { $0 + $1.bytes } + chosenBrowsers.reduce(UInt64(0)) { $0 + $1.bytes } + (chosenTrash ? m.trashBins.report?.bytes ?? 0 : 0)
             HStack(spacing: 12) {
-                Button { m.review(); cleanupReviewing = true } label: { Label("Review all", systemImage: "list.bullet") }.buttonStyle(CleanupGlassButtonStyle(secondary: true))
+                Button { m.review(developer: developer); cleanupReviewing = true } label: { Label("Review all", systemImage: "list.bullet") }.buttonStyle(CleanupGlassButtonStyle(secondary: true))
                 Button { confirmRemoval(chosenItems, worktrees: chosenWorktrees, browsers: chosenBrowsers, trash: chosenTrash) } label: { Label(chosenBytes > 0 ? "Remove selected · \(formattedBytes(chosenBytes))" : "Remove selected", systemImage: "sparkles") }
                     .buttonStyle(CleanupGlassButtonStyle()).disabled((chosenItems.isEmpty && chosenWorktrees.isEmpty && chosenBrowsers.isEmpty && !chosenTrash) || m.busy)
             }.stewardFont(.body, weight: .semibold)
@@ -1207,11 +1191,27 @@ struct MainView: View {
                     let eligible = items.filter { $0.safety == .automatic }
                     groupTile(group, items: items, eligible: eligible)
                 }
-                trashTile
-                browsersTile
+                if developer {
+                    developerTile(.conversation, art: "document", tagline: String(localized: "Saved Claude Code and Codex conversations"))
+                    developerTile(.model, art: "stack", tagline: String(localized: "Downloaded models and your own"))
+                    developerTile(.emulator, art: "drive", tagline: String(localized: "Android emulators with their apps and data"))
+                } else {
+                    trashTile
+                    browsersTile
+                }
             }
         }.frame(maxWidth: .infinity)
-        .onAppear { if m.browsers.reports == nil { m.browsers.scan() }; if m.trashBins.report == nil { m.trashBins.inspect() } }
+        .onAppear {
+            if developer { if m.developer.items == nil { m.developer.scan(m.configuration) }; return }
+            if m.browsers.reports == nil { m.browsers.scan() }; if m.trashBins.report == nil { m.trashBins.inspect() }
+        }
+    }
+    /// Review only: nothing here can be rebuilt for free, so there is no checkbox and it never counts as "ready".
+    private func developerTile(_ kind: DeveloperItem.Kind, art: String, tagline: String) -> some View {
+        let items = m.developer.items?.filter { $0.kind == kind }
+        let bytes = (items ?? []).reduce(UInt64(0)) { $0 + $1.bytes }
+        let status = items == nil ? String(localized: "Searching…") : items!.isEmpty ? String(localized: "None found") : String(localized: "\(items!.count) to review")
+        return CategoryTile(amount: bytes > 0 ? formattedBytes(bytes) : nil, name: sectionTitle(kind.page), tagline: tagline, art: art, status: status, review: { m.openPage(kind.page) })
     }
     /// One confirmation for everything ticked, then each remover in turn. The Trash goes last, so it also takes whatever the others moved there.
     private func confirmRemoval(_ items: [Finding], worktrees: [Finding] = [], browsers: [BrowserItem] = [], trash: Bool = false, duplicates: [String] = [], leftovers: [LeftoverItem] = [], quitting: [MemoryAppUsage] = []) {
@@ -1302,11 +1302,12 @@ struct MainView: View {
         let clean: (() -> Void)? = ticked.isEmpty ? nil : isWorktrees ? { confirmRemoval([], worktrees: ticked) } : { pendingRemoval = PendingRemoval(findings: ticked) }
         return CategoryTile(amount: foundBytes > 0 ? formattedBytes(foundBytes) : nil, name: group.title, tagline: CategoryArt.tagline(for: group),
                             art: CategoryArt.name(for: group), appIcons: icons, status: status, chosen: chosen, canChoose: !choosable.isEmpty,
-                            review: { m.review(group); cleanupReviewing = true }, clean: clean)
+                            review: { if isWorktrees { m.openPage("Worktrees") } else { m.review(group); cleanupReviewing = true } }, clean: clean)
     }
     /// A module page: one heading and a tab per tool it groups.
-    func module<Content: View>(_ heading: String, _ detail: String, tabs: [String], selection: Binding<String>, summary: [String], scanAll: @escaping () -> Void, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
+    func module<Content: View>(_ heading: String, _ detail: String, summary: [String], scanAll: @escaping () -> Void, @ViewBuilder content: () -> Content) -> some View {
+        let tabs = StewardModel.pageTabs[heading] ?? [], selection = tab(heading)
+        return VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top) {
                 title(sectionTitle(heading), detail)
                 Spacer()
@@ -1314,7 +1315,7 @@ struct MainView: View {
             }
             // Same segment control as Settings; what the module's scan found for this tab sits beside it.
             HStack(spacing: 12) {
-                Picker(sectionTitle(heading), selection: selection) { ForEach(tabs, id: \.self) { Text(sectionTitle($0)).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                Picker(sectionTitle(heading), selection: selection) { ForEach(tabs, id: \.self) { Text(tabTitle($0)).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 Spacer(minLength: 8)
                 if let index = tabs.firstIndex(of: selection.wrappedValue), index < summary.count {
                     Text(summary[index]).stewardFont(.callout, weight: .medium).foregroundStyle(muted).lineLimit(1)
@@ -1328,22 +1329,6 @@ struct MainView: View {
          m.largeFiles.report.map { String(localized: "\($0.files.count) files · \(formattedBytes($0.files.reduce(0) { $0 + $1.localBytes }))") } ?? (m.largeFiles.task != nil ? String(localized: "Scanning…") : String(localized: "Not scanned"))]
     }
     private func scanClutter() { m.scanDuplicates(); m.largeFiles.scan(m.largeFileLocation.url) }
-    private var performanceSummary: [String] {
-        // Health and pressure, not a GB figure: this card refreshes throttled, so a live number would disagree with the ring below.
-        [m.memory.reading.map { reading in
-            let score = MemoryVerdict.evaluate(pressure: reading.pressure, swap: reading.swap, total: reading.total, loginItems: m.startup.loginItems?.count, load: reading.load).score
-            switch reading.pressure {
-            case .normal: return String(localized: "Health \(score) · Normal pressure")
-            case .warning: return String(localized: "Health \(score) · Elevated pressure")
-            case .critical: return String(localized: "Health \(score) · High pressure")
-            case .unknown: return String(localized: "Health \(score) · Pressure unavailable")
-            }
-        } ?? String(localized: "Reading…"),
-         m.startup.loginItems.map { items in
-            let agents = String(localized: "\(m.startup.agents.count) agents")
-            return String(localized: "\(items.count) at login · \(agents)")
-        } ?? String(localized: "Not scanned")]
-    }
     private var applicationsSummary: [String] {
         [String(localized: "Installed apps"), m.leftovers.items.map { String(localized: "\($0.count) · \(formattedBytes($0.reduce(0) { $0 + $1.bytes }))") } ?? (m.leftovers.busy ? String(localized: "Scanning…") : String(localized: "Not scanned"))]
     }
@@ -1352,7 +1337,7 @@ struct MainView: View {
     func metric(_ label: String, _ value: String) -> some View { VStack(alignment: .leading, spacing: 12) { Text(label).stewardFont(.caption, weight: .semibold).tracking(1).foregroundStyle(muted); Text(value).stewardFont(.title2, weight: .semibold) } }
     @ViewBuilder private var footerAction: some View {
         if m.busy && !m.scanning { Text("Please wait…").stewardFont(.body) }
-        else if m.section == "Cleanup" || overviewDetail == "Cleanup" {
+        else if ["Cleanup", "Developer"].contains(m.section) || overviewDetail == "Cleanup" {
             let caches = m.chosenCaches, trees = m.chosenWorktrees
             let bytes = (caches + trees).reduce(UInt64(0)) { $0 + $1.bytes }
             Button { confirmRemoval(caches, worktrees: trees) } label: {

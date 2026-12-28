@@ -3,6 +3,8 @@ import Foundation
 public enum CleanupGroup: String, Codable, CaseIterable, Identifiable, Sendable {
     case agentBuilds, worktrees, xcode, developerCaches, projectCaches, inactiveDependencies, userCaches, userLogs, systemCaches, systemLogs, universalApps, languages, deviceBackups, documentVersions
     public var id: String { rawValue }
+    /// What programming leaves behind. It has its own page, so Cleanup stays short for everyone else.
+    public static let developer: Set<CleanupGroup> = [.agentBuilds, .worktrees, .xcode, .developerCaches, .projectCaches, .inactiveDependencies]
     public var title: String {
         switch self {
         case .agentBuilds: return String(localized: "AI session leftovers")
@@ -77,6 +79,8 @@ public struct Finding: Codable, Identifiable, Sendable {
     public let owner: String?
     /// Cleaned without asking (`automatic`), held only by recency or a running owner the user can quit, or an Xcode folder the user may move to the Trash.
     public var userCleanable: Bool { safety == .automatic || hold == .recent || (hold == .inUse && owner != nil) || ([XcodeStorageInventory.trashRule, XcodeStorageInventory.simulatorRule, XcodeStorageInventory.runtimeRule].contains(rule) && safety == .review) }
+    /// Counts towards "can be freed" everywhere: what a person can tick without opening a red lock. One definition, so two places never disagree.
+    public var freeable: Bool { !redLock && (userCleanable || (group == .worktrees && safety == .review)) }
     /// Ticked by a category checkbox or "Select ready": ready items plus unflagged choices. Flagged and held ones stay one-by-one.
     /// What Smart select ticks: passed every check and loses nothing. A worktree must also be merged, clean and not used lately.
     public var certain: Bool { group == .worktrees || rule == XcodeStorageInventory.simulatorRule ? safety == .review && finished == true : safety == .automatic }
@@ -116,7 +120,7 @@ public struct WorktreeStatus: Codable, Sendable, Equatable {
     public var losesWork: Bool { uncommitted > 0 || onlyCopies > 0 }
     public init(unmerged: Int = 0, notPushed: Int = 0, uncommitted: Int = 0, onlyCopies: Int = 0) { self.unmerged = unmerged; self.notPushed = notPushed; self.uncommitted = uncommitted; self.onlyCopies = onlyCopies }
 }
-public struct DiskSpace: Codable, Sendable {
+public struct DiskSpace: Equatable, Codable, Sendable {
     public let free: UInt64
     public let total: UInt64
     public static func read(at path: String = NSHomeDirectory()) -> DiskSpace {

@@ -11,6 +11,7 @@ enum DeveloperJunk {
         if rule == "gradle-generated-cache" { return running(["gradledaemon", "org.gradle", "kotlincompiledaemon"]) }
         if rule == "homebrew-cache" { return running(["homebrew/brew."]) }
         if rule == "package-store-cache", let store = packageStores.first(where: { path.hasSuffix("/" + $0.path) }) { return running(store.producers) }
+        if rule == "package-store-cache", path.contains("/.nx/") { return running(["/nx/bin/", "nx/src/daemon", "/bin/nx"]) }
         if rule == "xcode-module-cache" { return running(["xcodebuild", "swift-frontend", "/clang", "sourcekit"]) }
         if rule == "old-user-log" && path.contains("/Logs/NGL/") { return running(["adobe", "coresync", "cclibrary", "creative cloud", "acrobat"]) }
         if rule == "old-user-log" && path.contains("/Logs/Diagnostics/") { return running(["microsoft word", "microsoft excel", "microsoft powerpoint"]) }
@@ -25,8 +26,16 @@ enum DeveloperJunk {
         (".bun/install/cache", "Bun", ["bin/bun"]),
         (".yarn/berry/cache", "Yarn", ["yarn"]),
         (".npm/_npx", "npx", ["npm", "npx"]),
-        ("Library/Caches/pip", "pip", ["bin/pip", "-m pip"])
+        ("Library/Caches/pip", "pip", ["bin/pip", "-m pip"]),
+        // Installers of extensions that are already installed.
+        ("Library/Application Support/Code/CachedExtensionVSIXs", "Visual Studio Code", ["visual studio code.app"]),
+        ("Library/Application Support/Cursor/CachedExtensionVSIXs", "Cursor", ["cursor.app"])
     ]
+    /// Nx keeps the results of each workspace's tasks in ~/.nx/<workspace>/cache; the databases beside it stay.
+    static func nxWorkspaceCaches(home: URL) -> [URL] {
+        children(home.appendingPathComponent(".nx")).filter { !$0.lastPathComponent.isEmpty && $0.lastPathComponent.allSatisfy(\.isHexDigit) }
+            .map { $0.appendingPathComponent("cache", isDirectory: true) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
     static func hasGradleMarker(home: URL) -> Bool {
         let marker = home.appendingPathComponent(".gradle/caches/CACHEDIR.TAG")
         guard (try? marker.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,

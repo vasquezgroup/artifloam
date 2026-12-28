@@ -105,6 +105,47 @@ public enum ApplicationInventory {
         return apps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 }
+/// An app that has a newer version of itself installed beside it.
+public struct OlderApplication: Identifiable, Sendable {
+    public var id: String { app.id }
+    public let app: InstalledApplication
+    public let newest: InstalledApplication
+    /// A test version kept beside the finished one.
+    public let isTest: Bool
+}
+public enum ApplicationVersions {
+    static func isTest(_ app: InstalledApplication) -> Bool {
+        app.name.range(of: #"\bbeta\b"#, options: [.regularExpression, .caseInsensitive]) != nil || app.identifier.lowercased().hasSuffix("beta")
+    }
+    /// The same product from the same maker: "Adobe InDesign 2022", "Adobe InDesign 2027" and "Adobe InDesign (Beta)" are one.
+    /// Years, versions and "beta" at the end go; a digit that belongs to the name stays ("Cinema 4D").
+    static func family(_ app: InstalledApplication) -> String {
+        var name = app.name.lowercased()
+        for pattern in [#"\(?\bbeta\b\)?"#, #"\b(19|20)\d\d\b"#, #"[\s_-]+v?\d+(\.\d+)*$"#] {
+            name = name.replacingOccurrences(of: pattern, with: "", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: " -_"))
+        }
+        let maker = app.identifier.lowercased().split(separator: ".").prefix(2).joined(separator: ".")
+        return maker + "|" + name
+    }
+    /// A tool inside another app's folder, such as "Commandline" in "Maxon Cinema 4D 2025". It goes with that app, not on its own.
+    static func isHelper(_ app: InstalledApplication) -> Bool {
+        let folder = app.url.deletingLastPathComponent().lastPathComponent
+        return folder != "Applications" && !folder.localizedCaseInsensitiveContains(app.url.deletingPathExtension().lastPathComponent)
+    }
+    /// Suggestions only. People keep old versions on purpose, so nothing here is ever ticked for them.
+    public static func older(_ apps: [InstalledApplication]) -> [OlderApplication] {
+        Dictionary(grouping: apps.filter { !isHelper($0) }, by: family).values.flatMap { group -> [OlderApplication] in
+            guard group.count > 1 else { return [] }
+            let finished = group.filter { !isTest($0) }
+            // Same version twice: the one with the shorter path is the main one.
+            let newest = (finished.isEmpty ? group : finished).max {
+                let order = $0.version.compare($1.version, options: .numeric)
+                return order == .orderedSame ? $0.url.path.count > $1.url.path.count : order == .orderedAscending
+            }!
+            return group.filter { $0.id != newest.id }.map { OlderApplication(app: $0, newest: newest, isTest: isTest($0) && !finished.isEmpty) }
+        }.sorted { $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending }
+    }
+}
 public struct BackgroundItem: Identifiable, Sendable {
     public var id: String { url.path }
     public let url: URL

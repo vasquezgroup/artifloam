@@ -1040,6 +1040,22 @@
         }
       }
     },
+    "%@ could not be saved, so the worktree was kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ liess sich nicht sichern, darum bleibt der Worktree."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar %@, así que el worktree se conserva."
+          }
+        }
+      }
+    },
     "%@ didn't delete everything. Check it, then try again." : {
       "localizations" : {
         "ar" : {
@@ -5036,6 +5052,22 @@
         }
       }
     },
+    "%@ links to files in this worktree. The link stops working." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ verweist auf Dateien in diesem Worktree. Der Link funktioniert danach nicht mehr."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ enlaza a archivos de este worktree. El enlace dejará de funcionar."
+          }
+        }
+      }
+    },
     "%@ may not be responding" : {
       "localizations" : {
         "ar" : {
@@ -6962,6 +6994,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已使用 %@ · 交换 %@"
+          }
+        }
+      }
+    },
+    "%@ was left as it is: it's open, changed or can't share its space." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ blieb unverändert: offen, geändert oder nicht teilbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ se quedó como estaba: está abierto, cambió o no puede compartir su espacio."
           }
         }
       }
@@ -9790,6 +9838,7 @@
       }
     },
     "%lld agents" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "variations" : {
@@ -13416,6 +13465,7 @@
       }
     },
     "%lld at login · %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -30921,6 +30971,28 @@
         }
       }
     },
+    "%lld links in other checkouts, such as %@, point into this worktree. They stop working." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld links in other checkouts, such as %2$@, point into this worktree. They stop working."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Links in anderen Checkouts, zum Beispiel %@, zeigen in diesen Worktree. Sie funktionieren danach nicht mehr."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld enlaces de otros checkouts, como %@, apuntan a este worktree. Dejarán de funcionar."
+          }
+        }
+      }
+    },
     "%lld locations could not be read. macOS permissions remain in control." : {
       "localizations" : {
         "ar" : {
@@ -32860,6 +32932,7 @@
       }
     },
     "%lld of %lld on" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -33447,6 +33520,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已测量 %lld / %lld 个顶层项目 · 剩余 %lld 个"
+          }
+        }
+      }
+    },
+    "%lld of 100" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld von 100"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld de 100"
           }
         }
       }
@@ -45393,6 +45482,28 @@
         }
       }
     },
+    "%lld%% · %@ found so far" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld%% · %2$@ found so far"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %% · bisher %@ gefunden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %% · %@ encontrados hasta ahora"
+          }
+        }
+      }
+    },
     "%lld%% · %lld of %lld checks · %lld remaining" : {
       "localizations" : {
         "ar" : {
@@ -56503,6 +56614,7 @@
       }
     },
     "Anything you switch off can come back" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -57546,6 +57658,7 @@
       }
     },
     "App removal" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -59470,7 +59583,7 @@
       }
     },
     "Apps" : {
-      "comment" : "Label under a count of removed apps that left files behind",
+      "comment" : "Label under a count of removed apps that left files behind\nSection: installed apps and what removed apps left behind",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -60951,6 +61064,7 @@
       }
     },
     "Apps that open at login" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -61099,6 +61213,7 @@
       }
     },
     "Apps that open at login and programs that run in the background." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -61543,6 +61658,7 @@
       }
     },
     "Apps you no longer need." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -61839,6 +61955,7 @@
       }
     },
     "Apps you removed left nothing behind that Artifloam can identify." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -68945,6 +69062,7 @@
       }
     },
     "Background agents, in plain language" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -69241,6 +69359,7 @@
       }
     },
     "Background items and app signatures" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -80990,6 +81109,7 @@
     },
     "Check" : {
       "comment" : "Button: check this Mac's settings\nButton: check with this tool",
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -93877,6 +93997,7 @@
     },
     "Compare" : {
       "comment" : "Button: compare files to find duplicates",
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -94173,6 +94294,7 @@
       }
     },
     "Comparing Library folders with the apps you have…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -95949,6 +96071,7 @@
       }
     },
     "Content compared, not names" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -110374,6 +110497,7 @@
       }
     },
     "Duplicate search finished with an access notice." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -110670,6 +110794,7 @@
       }
     },
     "Duplicate search skipped — no folder selected." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -111558,6 +111683,7 @@
       }
     },
     "Each tool below scans only its own area. The button above runs the cleanup, worktree, duplicate and system checks together. Scanning never deletes files or quits apps." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -118132,6 +118258,7 @@
       }
     },
     "Everything stays on your Mac" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -118576,6 +118703,7 @@
       }
     },
     "Exact duplicate files anywhere in your home folder, compared locally by SHA-256." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -119464,6 +119592,7 @@
       }
     },
     "Explore storage" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -124258,6 +124387,7 @@
       }
     },
     "Find a tool" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -125442,6 +125572,7 @@
       }
     },
     "Find exact copies across your home folder. Decide which one to keep." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -125886,6 +126017,7 @@
       }
     },
     "Find large files" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -128254,6 +128386,7 @@
       }
     },
     "Finding unused apps and what removed apps left behind…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -129291,6 +129424,7 @@
       }
     },
     "Focused checks. Clear choices. One place to care for your Mac." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -138182,6 +138316,7 @@
       }
     },
     "Grouped by app" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -138775,6 +138910,7 @@
       }
     },
     "Health %lld · Elevated pressure" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -138923,6 +139059,7 @@
       }
     },
     "Health %lld · High pressure" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -139219,6 +139356,7 @@
       }
     },
     "Health %lld · Normal pressure" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -139367,6 +139505,7 @@
       }
     },
     "Health %lld · Pressure unavailable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -139811,6 +139950,7 @@
       }
     },
     "Health starts at 100. Memory pressure lowers it most, then a processor that stays overloaded, then a large swap, then many apps opening at login." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -145882,6 +146022,7 @@
       }
     },
     "Inspect launch agents and services. Manage enabled login items using macOS System Settings." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -155503,6 +155644,7 @@
       }
     },
     "Know where your Mac stands." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -159255,6 +159397,7 @@
       }
     },
     "Last used, least used first" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -159848,6 +159991,7 @@
       }
     },
     "Leftovers of removed apps" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -160292,6 +160436,7 @@
       }
     },
     "Library folders compared with your apps" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -162365,6 +162510,7 @@
       }
     },
     "Low disk space · %@ free" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -163253,6 +163399,7 @@
       }
     },
     "Mac health %lld · Level %@ · %@ freed this month" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -167749,6 +167896,7 @@
       }
     },
     "Memory and the apps that start with your Mac." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -168489,6 +168637,7 @@
       }
     },
     "Memory pressure elevated" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -168637,6 +168786,7 @@
       }
     },
     "Memory pressure high" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -168785,6 +168935,7 @@
       }
     },
     "Memory pressure unavailable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -168933,6 +169084,7 @@
       }
     },
     "Memory pressure · %lld background agents" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "variations" : {
@@ -172241,6 +172393,7 @@
       }
     },
     "My Clutter" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -199729,6 +199882,7 @@
       }
     },
     "Open memory" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -205354,6 +205508,7 @@
       }
     },
     "Performance" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -206686,6 +206841,7 @@
       }
     },
     "Possibly shared files stay unticked" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -211425,7 +211581,7 @@
       }
     },
     "Protection" : {
-      "comment" : "Section of the system check",
+      "comment" : "Section of the system check\nTab: this Mac's protection and updates",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -211574,6 +211730,7 @@
       }
     },
     "Protection and updates" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -211722,6 +211879,7 @@
       }
     },
     "Protection, updates and remote access" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -216757,6 +216915,7 @@
       }
     },
     "Reading what starts with your Mac…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -219273,6 +219432,7 @@
       }
     },
     "Red worktrees · %@. Files that were never committed and files Git can't restore are deleted for good." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -221642,6 +221802,7 @@
       }
     },
     "Remote access and backup" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -227866,6 +228027,7 @@
       }
     },
     "Review apps" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -228014,6 +228176,7 @@
       }
     },
     "Review background items" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -228606,6 +228769,7 @@
       }
     },
     "Review copies in Finder" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -228902,6 +229066,7 @@
       }
     },
     "Review installed apps and delete the ones you choose. Running and system apps stay protected." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -230829,6 +230994,7 @@
       }
     },
     "Running and Apple apps protected" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -233693,6 +233859,7 @@
       }
     },
     "Same content. Clear evidence." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -233841,6 +234008,7 @@
       }
     },
     "Same file. Extra space." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -234729,7 +234897,7 @@
       }
     },
     "Scan" : {
-      "comment" : "Button: scan with this tool\nButton: start a scan",
+      "comment" : "Button: start a scan",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -235618,6 +235786,7 @@
       }
     },
     "Scan cleanup & system" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -237838,6 +238007,7 @@
       }
     },
     "Searching for duplicates…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -238282,6 +238452,7 @@
       }
     },
     "See every program running on your Mac and the app it belongs to. Quit the ones you choose." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -239170,6 +239341,7 @@
       }
     },
     "See when each app was last used, and what deleted apps left behind." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -245053,7 +245225,31 @@
             "value" : "Anteil am physischen Arbeitsspeicher dieses Mac"
           }
         },
+        "en-AU" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of this Mac's physical memory"
+          }
+        },
+        "en-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of this Mac's physical memory"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of this Mac's physical memory"
+          }
+        },
         "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parte de la memoria física de este Mac"
+          }
+        },
+        "es-419" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parte de la memoria física de este Mac"
@@ -245153,30 +245349,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "占此 Mac 物理内存的比例"
-          }
-        },
-        "es-419" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Parte de la memoria física de este Mac"
-          }
-        },
-        "en-AU" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share of this Mac's physical memory"
-          }
-        },
-        "en-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share of this Mac's physical memory"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share of this Mac's physical memory"
           }
         }
       }
@@ -246846,6 +247018,7 @@
       }
     },
     "Show processes" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -252916,6 +253089,7 @@
       }
     },
     "Startup" : {
+      "comment" : "Tab: what starts with this Mac",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -256330,6 +256504,7 @@
       }
     },
     "Support files, caches and settings from apps you no longer have." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -261511,6 +261686,7 @@
       }
     },
     "The duplicate search was skipped because no folder has been chosen. Open Tools > Duplicates to choose one. Other checks are complete." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -288863,6 +289039,7 @@
       }
     },
     "What protects it, who can reach it and what runs on it." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -289011,6 +289188,7 @@
       }
     },
     "What removed apps left behind." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -289159,6 +289337,7 @@
       }
     },
     "What starts with your Mac." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -298644,6 +298823,7 @@
       }
     },
     "Your tools" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -299529,6 +299709,86 @@
         }
       }
     },
+    "AI models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Modelle"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelos de IA"
+          }
+        }
+      }
+    },
+    "AI models and conversations" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Modelle und Unterhaltungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelos de IA y conversaciones"
+          }
+        }
+      }
+    },
+    "Android emulators with the apps and data inside." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android-Emulatoren samt Apps und Daten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emuladores de Android con las apps y los datos que contienen."
+          }
+        }
+      }
+    },
+    "Android emulators with their apps and data" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android-Emulatoren mit Apps und Daten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emuladores de Android con sus apps y datos"
+          }
+        }
+      }
+    },
+    "Android emulators, each with its apps and data. You can create an empty one again in Android Studio." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android-Emulatoren mit ihren Apps und Daten. Einen leeren kannst du in Android Studio neu anlegen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emuladores de Android con sus apps y datos. Puedes volver a crear uno vacío en Android Studio."
+          }
+        }
+      }
+    },
     "app caches" : {
       "localizations" : {
         "ar" : {
@@ -299822,6 +300082,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App"
+          }
+        }
+      }
+    },
+    "Artifloam asked conda to remove unused packages:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artifloam hat conda gebeten, unbenutzte Pakete zu löschen:"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artifloam pidió a conda que borre los paquetes sin usar:"
           }
         }
       }
@@ -300419,6 +300695,22 @@
         }
       }
     },
+    "Claude Code and Codex keep every conversation, with the images and files made in it. Artifloam reads only the project, size and date, never the text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code und Codex behalten jede Unterhaltung samt den Bildern und Dateien daraus. Artifloam liest nur Projekt, Grösse und Datum, nie den Text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code y Codex guardan cada conversación con las imágenes y los archivos que se crearon en ella. Artifloam solo lee el proyecto, el tamaño y la fecha, nunca el texto."
+          }
+        }
+      }
+    },
     "committed in the last %lld days" : {
       "localizations" : {
         "ar" : {
@@ -300915,6 +301207,55 @@
         }
       }
     },
+    "Comparing files across your home folder…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien in deinem Benutzerordner werden verglichen…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparando los archivos de tu carpeta de inicio…"
+          }
+        }
+      }
+    },
+    "Conversations" : {
+      "comment" : "Saved Claude Code and Codex conversations",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterhaltungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversaciones"
+          }
+        }
+      }
+    },
+    "Copies files that were never committed to “Artifloam Saved Files” in your home folder. Commits that were never pushed aren't included." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiert Dateien, die nie committet wurden, nach «Artifloam Saved Files» in deinem Benutzerordner. Commits ohne Push sind nicht dabei."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia los archivos sin commit a «Artifloam Saved Files», en tu carpeta de inicio. Los commits sin push no se incluyen."
+          }
+        }
+      }
+    },
     "delete" : {
       "comment" : "Word the person types to confirm deleting red-locked items",
       "localizations" : {
@@ -301064,6 +301405,23 @@
         }
       }
     },
+    "Developer" : {
+      "comment" : "Section: worktrees, conversations, AI models and build caches",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entwicklung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desarrollo"
+          }
+        }
+      }
+    },
     "downloaded assets" : {
       "localizations" : {
         "ar" : {
@@ -301208,6 +301566,168 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已下载的素材"
+          }
+        }
+      }
+    },
+    "Downloaded models and your own" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geladene und eigene Modelle"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelos descargados y propios"
+          }
+        }
+      }
+    },
+    "Downloaded models can be downloaded again. Models you made yourself can't be restored." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geladene Modelle kannst du wieder laden. Selbst erstellte lassen sich nicht wiederherstellen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los modelos descargados se pueden volver a descargar. Los que creaste tú no se pueden recuperar."
+          }
+        }
+      }
+    },
+    "Downloaded models from Ollama, LM Studio, Jan and Hugging Face, and loose model files." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geladene Modelle von Ollama, LM Studio, Jan und Hugging Face sowie einzelne Modelldateien."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelos descargados de Ollama, LM Studio, Jan y Hugging Face, y archivos de modelos sueltos."
+          }
+        }
+      }
+    },
+    "Emulators" : {
+      "comment" : "Android emulators",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emulatoren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emuladores"
+          }
+        }
+      }
+    },
+    "Every file is still in its place." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Datei ist noch an ihrem Ort."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada archivo sigue en su sitio."
+          }
+        }
+      }
+    },
+    "Every file stays in its place. Identical files use the same space until you change one of them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Datei bleibt an ihrem Ort. Gleiche Dateien teilen sich den Platz, bis du eine davon änderst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada archivo se queda en su sitio. Los idénticos comparten el espacio hasta que cambies uno."
+          }
+        }
+      }
+    },
+    "Everything listed except what is in use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles in der Liste, ausser was gerade benutzt wird"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todo lo de la lista, menos lo que está en uso"
+          }
+        }
+      }
+    },
+    "Files" : {
+      "comment" : "Section: duplicates and large files",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos"
+          }
+        }
+      }
+    },
+    "Files made in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien aus %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos creados en %@"
+          }
+        }
+      }
+    },
+    "Find by name or project" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Name oder Projekt suchen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar por nombre o proyecto"
           }
         }
       }
@@ -302102,6 +302622,22 @@
         }
       }
     },
+    "How your Mac is doing right now, and what you can improve." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie es deinem Mac gerade geht und was du verbessern kannst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómo está tu Mac ahora y qué puedes mejorar."
+          }
+        }
+      }
+    },
     "iCloud: %@ · This Mac: %@" : {
       "localizations" : {
         "ar" : {
@@ -302252,6 +302788,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iCloud：%1$@ · 这台 Mac：%2$@"
+          }
+        }
+      }
+    },
+    "In use right now, so it was kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird gerade benutzt und blieb darum erhalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Está en uso, así que se conservó."
           }
         }
       }
@@ -303293,6 +303845,38 @@
         }
       }
     },
+    "Keep all files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle behalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservar todos"
+          }
+        }
+      }
+    },
+    "Keep all files · free %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle behalten · %@ freigeben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservar todos · liberar %@"
+          }
+        }
+      }
+    },
     "kept" : {
       "comment" : "Under a counter: items left in place",
       "localizations" : {
@@ -303735,6 +304319,45 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "launchd 拒绝了：%@"
+          }
+        }
+      }
+    },
+    "Mac health" : {
+      "comment" : "Section: one score, memory, startup, protection and processes",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac-Zustand"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salud del Mac"
+          }
+        }
+      }
+    },
+    "Mac health %lld · Level %@ · %@ of memory freed this month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mac health %1$lld · Level %2$@ · %3$@ of memory freed this month"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac-Zustand %lld · Stufe %@ · %@ Arbeitsspeicher diesen Monat frei gemacht"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salud del Mac %lld · Nivel %@ · %@ de memoria liberados este mes"
           }
         }
       }
@@ -306403,6 +307026,38 @@
         }
       }
     },
+    "Measuring unused conda packages…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unbenutzte conda-Pakete werden gemessen…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Midiendo los paquetes de conda sin usar…"
+          }
+        }
+      }
+    },
+    "Measuring what each one really uses…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es wird gemessen, was jedes Element wirklich belegt…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Midiendo lo que ocupa cada elemento de verdad…"
+          }
+        }
+      }
+    },
     "memory freed" : {
       "comment" : "Under a byte counter: memory freed by quitting apps",
       "localizations" : {
@@ -306548,6 +307203,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已释放内存"
+          }
+        }
+      }
+    },
+    "Memory, startup and protection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitsspeicher, Start und Schutz"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memoria, inicio y protección"
+          }
+        }
+      }
+    },
+    "Models you downloaded or made. A file two models share stays while one of them needs it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle, die du geladen oder selbst erstellt hast. Eine Datei, die zwei Modelle nutzen, bleibt, solange eines sie braucht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelos que descargaste o creaste. Si dos modelos comparten un archivo, se queda mientras uno lo necesite."
           }
         }
       }
@@ -306700,6 +307387,38 @@
         }
       }
     },
+    "None found" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts gefunden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay nada"
+          }
+        }
+      }
+    },
+    "None found on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Mac nichts gefunden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay nada en este Mac."
+          }
+        }
+      }
+    },
     "not deleted" : {
       "comment" : "Label under a count of items that could not be deleted",
       "localizations" : {
@@ -306845,6 +307564,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未删除"
+          }
+        }
+      }
+    },
+    "Nothing is chosen for you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du wählst, was weg kann"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tú eliges qué se borra"
+          }
+        }
+      }
+    },
+    "Nothing matches this search." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Treffer für diese Suche."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada coincide con la búsqueda."
           }
         }
       }
@@ -307141,6 +307892,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "占你的磁盘"
+          }
+        }
+      }
+    },
+    "Older versions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ältere Versionen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versiones antiguas"
           }
         }
       }
@@ -307737,6 +308504,70 @@
         }
       }
     },
+    "Open now, or used in the last 24 hours" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerade offen oder in den letzten 24 Stunden benutzt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abierto ahora o usado en las últimas 24 horas"
+          }
+        }
+      }
+    },
+    "Opens Terminal and runs conda's own cleanup there" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet das Terminal und startet dort die Bereinigung von conda"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre Terminal y ejecuta ahí la limpieza propia de conda"
+          }
+        }
+      }
+    },
+    "Overloaded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überlastet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobrecargado"
+          }
+        }
+      }
+    },
+    "Packages no conda environment uses. Conda removes these itself, in Terminal, where you can watch it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pakete, die keine conda-Umgebung benutzt. Conda löscht sie selbst, im Terminal, wo du zusehen kannst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paquetes que ningún entorno de conda usa. Los borra conda en Terminal, donde puedes verlo."
+          }
+        }
+      }
+    },
     "private" : {
       "comment" : "The Trash's item count, when macOS won't say what it holds",
       "localizations" : {
@@ -308034,6 +308865,22 @@
         }
       }
     },
+    "Red worktrees · %@. Git can't bring back what exists only there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rote Worktrees · %@. Was nur dort liegt, kann Git nicht zurückholen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktrees en rojo · %@. Git no puede recuperar lo que solo existe ahí."
+          }
+        }
+      }
+    },
     "removed" : {
       "comment" : "Under a counter: items removed",
       "localizations" : {
@@ -308179,6 +309026,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已移除"
+          }
+        }
+      }
+    },
+    "Results of earlier Nx tasks, unused for at least 30 days. Nx builds them again when needed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnisse früherer Nx-Aufgaben, seit mindestens 30 Tagen unbenutzt. Nx erstellt sie bei Bedarf neu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resultados de tareas anteriores de Nx, sin usar desde hace al menos 30 días. Nx los vuelve a crear si hacen falta."
+          }
+        }
+      }
+    },
+    "Run conda clean in Terminal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "conda clean im Terminal starten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ejecutar conda clean en Terminal"
+          }
+        }
+      }
+    },
+    "Save files first" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien zuerst sichern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar antes los archivos"
+          }
+        }
+      }
+    },
+    "Saved Claude Code and Codex conversations" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeicherte Unterhaltungen von Claude Code und Codex"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversaciones guardadas de Claude Code y Codex"
+          }
+        }
+      }
+    },
+    "Saved Claude Code and Codex conversations by project. Only the project, size and date are read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeicherte Unterhaltungen von Claude Code und Codex nach Projekt. Gelesen werden nur Projekt, Grösse und Datum."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversaciones guardadas de Claude Code y Codex por proyecto. Solo se leen el proyecto, el tamaño y la fecha."
+          }
+        }
+      }
+    },
+    "Searching…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suche läuft…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando…"
+          }
+        }
+      }
+    },
+    "Sharing the space of identical files…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleiche Dateien teilen sich jetzt den Platz…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartiendo el espacio de los archivos idénticos…"
           }
         }
       }
@@ -310310,6 +311269,22 @@
         }
       }
     },
+    "Space shared" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Platz geteilt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espacio compartido"
+          }
+        }
+      }
+    },
     "Still reading %@. macOS may be asking for access." : {
       "localizations" : {
         "ar" : {
@@ -310457,7 +311432,164 @@
           }
         }
       }
-    }
+    },
+    "Test version of %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Test version of %1$@ %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testversion von %@ %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión de prueba de %@ %@"
+          }
+        }
+      }
+    },
+    "The apps and data inside these emulators can't be restored." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Apps und Daten in diesen Emulatoren lassen sich nicht wiederherstellen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las apps y los datos de estos emuladores no se pueden recuperar."
+          }
+        }
+      }
+    },
+    "The images and files made in these conversations go with them. They can't be restored." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Bilder und Dateien aus diesen Unterhaltungen werden mitgelöscht. Sie lassen sich nicht wiederherstellen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También se borran las imágenes y los archivos creados en estas conversaciones. No se pueden recuperar."
+          }
+        }
+      }
+    },
+    "Unfinished work protected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unfertige Arbeit geschützt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trabajo sin terminar protegido"
+          }
+        }
+      }
+    },
+    "What your tools leave behind." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was deine Werkzeuge zurücklassen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que dejan tus herramientas."
+          }
+        }
+      }
+    },
+    "Without a project" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Projekt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin proyecto"
+          }
+        }
+      }
+    },
+    "Worktrees, AI conversations, models, emulators and build caches, each with its real size." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktrees, KI-Unterhaltungen, Modelle, Emulatoren und Build-Caches, je mit der wirklichen Grösse."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktrees, conversaciones de IA, modelos, emuladores y cachés de compilación, cada uno con su tamaño real."
+          }
+        }
+      }
+    },
+    "You also have %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You also have %1$@ %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hast auch %@ %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También tienes %@ %@"
+          }
+        }
+      }
+    },
+    "Your other results are ready. This one keeps going." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die anderen Ergebnisse sind da. Diese Suche läuft weiter."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El resto ya está listo. Esta búsqueda sigue."
+          }
+        }
+      }
+    },
+    "–" : {}
   },
   "version" : "1.0"
 }
